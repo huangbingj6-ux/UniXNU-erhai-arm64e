@@ -1,3 +1,9 @@
 # Device-local XNU patches for erhai arm64e bring-up.
 # The arm64e kernel patch chain comes from arch:patches/xnu/series and
 # os:patches/xnu/series. Add SM8750/erhai-specific patches here only.
+
+# iPadOS 27 (Darwin 26) SDK headers use the 4-argument Apple-clang-only form
+# of __ptrauth(... "authenticates-null-values"); the open-source toolchain
+# clang accepts only 1-3 arguments. Downgrade to the portable 3-argument form
+# so libfirehose_kernel and the kernel bootstrap compile on Linux.
+ptrauth-null-auth-3arg.patch
