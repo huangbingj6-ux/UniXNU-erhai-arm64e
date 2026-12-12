@@ -56,3 +56,25 @@
 # but the userland comes from the profile's fixed iPad17,3 restore.
 # XNU is 12377.121.6 (Darwin 26 syscalls added by patches); Darwin 26 source
 # is not public, so the profile stays on the xnu-12377 series.
+#
+# 2026-12-13 USER DECISION: report the guest identity as iPad Pro 11-inch
+# 4th gen (M2), i.e. iPad14,3 / J617AP / CPID 0x8112 / BDID 0x08. This is the
+# same arm64e architecture as the profile, so it is a pure identity override.
+# Only the ADT identity strings are changed; the pinned IPSW, its kernelcache
+# SHA-256, kexts and root volume hashes are left untouched (they are tied to
+# the profile's iPad17,3 restore and must not be substituted).
+
+# ============================================================================
+# Guest system identity override -> iPad Pro 11-inch (4th gen, M2) / iPad14,3.
+# profiles.py merges os_overrides.<profile> over the board as the final layer,
+# so these values replace the iPad17,3/J820 identity in the OS profile.
+# Source of the numbers: AppleDB / ipsw.dev for iPad14,3 (board J617AP).
+# ============================================================================
+["os_overrides"."ipados-27.0.1-24A446"."adt"."root"."string"]
+"model" = "iPad14,3"
+"target-type" = "J617"
+"compatible" = "J617AP"
+
+["os_overrides"."ipados-27.0.1-24A446"."adt"."chosen"."u32"]
+# Apple board-id (BDID) 0x08 = 8 for iPad14,3; replaces the profile's 12.
+"board-id" = 8
