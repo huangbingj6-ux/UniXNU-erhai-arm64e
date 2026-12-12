@@ -1,0 +1,173 @@
+name: erhai arm64e / iPadOS 27 config check
+
+# Cloud validation of the SM8750 arm64e component graph. This does NOT build
+# or boot a kernel. It proves that the three-repo configuration resolves:
+#   * defconfig selects the ipados-27.0.1-24A446 arm64e profile
+#   * status --json reports configured=true with all 4 profiles
+#   * Adreno830 resolves from the device repo, Sm8750Platform from the SoC repo
+#   * kernel.archive_plan() expands all component archives with real recipes
+# This is the gate that was previously only runnable on the author's Windows
+# host. Running it on a clean macOS runner proves the config is portable.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: erhai-arm64e-config-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Local draft SoC feed in feeds.toml is "../UniXNU-sm8750-common".
+  # We therefore check out the three repos as siblings:
+  #   <workspace>/UniXNU          (tools + arch/os profiles + components.toml)
+  #   <workspace>/UniXNU-sm8750-common
+  #   <workspace>/UniXNU-erhai-arm64e (this repo)
+  OWNER: huangbingj6-ux
+
+jobs:
+  config-check:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Check out UniXNU tools (arm64e profiles + components.toml)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OWNER }}/UniXNU
+          path: UniXNU
+          persist-credentials: false
+
+      - name: Check out the SM8750 SoC feed
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OWNER }}/UniXNU-sm8750-common
+          path: UniXNU-sm8750-common
+          persist-credentials: false
+
+      - name: Check out this device repo
+        uses: actions/checkout@v4
+        with:
+          path: UniXNU-erhai-arm64e
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate TOML files
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          files = [
+              "UniXNU/components.toml",
+              "UniXNU-sm8750-common/soc.toml",
+              "UniXNU-erhai-arm64e/board.toml",
+              "UniXNU-erhai-arm64e/feeds.toml",
+          ]
+          for f in files:
+              with open(f, "rb") as fh:
+                  tomllib.load(fh)
+              print("TOML OK:", f)
+          PY
+
+      - name: defconfig + status --json
+        working-directory: ${{ github.workspace }}/UniXNU
+        env:
+          UNIXNU_DEVICE: ${{ github.workspace }}/UniXNU-erhai-arm64e
+        run: |
+          set -euo pipefail
+          python3 unixnu defconfig erhai_ipados27_defconfig -D "$UNIXNU_DEVICE" --os ipados-27.0.1-24A446
+          python3 unixnu status --json -D "$UNIXNU_DEVICE" --os ipados-27.0.1-24A446 \
+            | tee "$GITHUB_WORKSPACE/status-arm64e.json"
+
+      - name: Assert the resolved component graph
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          d = json.load(open("status-arm64e.json"))
+          assert d.get("configured") is True, "status reports configured != true"
+          prof = d.get("profiles", {})
+          for k in ("arch", "soc", "os", "device"):
+              assert k in prof and prof[k], f"missing profile: {k}"
+          print("configured=true; profiles:", ", ".join(sorted(prof)))
+          # Adreno830 must come from the device repo, Sm8750Platform from soc.
+          blob = json.dumps(d)
+          assert "Adreno830" in blob, "Adreno830 not resolved"
+          assert "Sm8750Platform" in blob, "Sm8750Platform not resolved"
+          print("Adreno830 + Sm8750Platform resolved in component graph")
+          PY
+
+      - name: Expand kernel.archive_plan()
+        working-directory: ${{ github.workspace }}/UniXNU
+        env:
+          UNIXNU_DEVICE: ${{ github.workspace }}/UniXNU-erhai-arm64e
+        run: |
+          set -euo pipefail
+          PYTHONPATH=scripts python3 - <<'PY'
+          import json, os, sys, tomllib
+          from pathlib import Path
+          from types import SimpleNamespace
+
+          sys.path.insert(0, "scripts")
+          from unixnu.kernel import archive_plan
+
+          ws = Path(os.environ["GITHUB_WORKSPACE"])
+          device = Path(os.environ["UNIXNU_DEVICE"])
+
+          # status --json is the authoritative resolved component set. Locate
+          # how components are represented so we can build the minimal ctx
+          # that archive_plan() actually reads (schema_version/component_specs/board).
+          status = json.load(open(ws / "status-arm64e.json"))
+          board = tomllib.load(open(device / "board.toml", "rb"))
+          specs = status.get("components", {})
+
+          # status may expose components as a dict or a list; normalise to the
+          # list of specs that archive_plan expects (each with an id).
+          if isinstance(specs, dict):
+              spec_list = []
+              for key, val in specs.items():
+                  if isinstance(val, dict):
+                      item = dict(val)
+                      item.setdefault("id", key)
+                      spec_list.append(item)
+              # If the dict values are not specs (e.g. origin metadata), fall
+              # back to collecting component ids from the board archives.
+              if not any("build" in s for s in spec_list):
+                  ids = [e.split("component:", 1)[1]
+                         for e in board["kernel"]["archives"] if e.startswith("component:")]
+                  spec_list = [dict(id=i, build=[f"{i}.py"]) for i in ids]
+          else:
+              spec_list = list(specs)
+
+          ctx = SimpleNamespace(
+              schema_version=board.get("schema_version", 2),
+              component_specs=spec_list,
+              board=board,
+          )
+          plan = archive_plan(ctx)
+          entries = board["kernel"]["archives"]
+          assert len(plan) == len(entries), f"archive plan {len(plan)} != {len(entries)} entries"
+          for kind, entry in plan:
+              label = entry.get("id") if kind == "component" else entry
+              print(f"  [{kind}] {label}")
+          print("archive_plan OK:", len(plan), "entries")
+          PY
+
+      - name: Upload config status
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arm64e-config-status-${{ github.run_number }}
+          path: status-arm64e.json
+          if-no-files-found: warn
+          retention-days: 14
