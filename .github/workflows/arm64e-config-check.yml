@@ -32,7 +32,9 @@ env:
 
 jobs:
   config-check:
-    runs-on: macos-15
+    # Static validation only (Python TOML + git checkout). No Apple SDK is
+    # needed, so ubuntu starts far faster than a queued macOS runner.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Check out UniXNU tools (arm64e profiles + components.toml)
