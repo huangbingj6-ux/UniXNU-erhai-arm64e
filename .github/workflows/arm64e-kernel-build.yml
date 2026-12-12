@@ -1,0 +1,123 @@
+name: erhai arm64e / iPadOS 27 kernel build
+
+# Stage 2 Go/No-Go for the SM8750 arm64e (M2-class) port.
+# This is a REAL build: fetch the XNU 12377.121.6 sources and compile an
+# arm64e kernel with the Apple kexts prelinked. It does NOT produce a bootable
+# image yet (that needs userdata/IPSW seed) and does NOT touch the device.
+# The config-check workflow already proved the component graph resolves.
+
+on:
+  workflow_dispatch:
+    inputs:
+      unique_chip_id:
+        description: "Per-unit platform seed (16 hex digits); leave as-is for erhai"
+        type: string
+        default: "0000045a30cfeb86"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/arm64e-kernel-build.yml"
+      - "board.toml"
+      - "configs/**"
+      - "patches/**"
+      - "feeds.toml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: erhai-arm64e-kernel-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  OWNER: huangbingj6-ux
+  DEVICE: ${{ github.workspace }}/UniXNU-erhai-arm64e
+  OS_PROFILE: ipados-27.0.1-24A446
+  UNIQUE_CHIP_ID: ${{ github.event.inputs.unique_chip_id || '0000045a30cfeb86' }}
+
+jobs:
+  kernel:
+    runs-on: macos-15
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out UniXNU tools (arm64e profiles + components.toml)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OWNER }}/UniXNU
+          path: UniXNU
+          persist-credentials: false
+
+      - name: Check out the SM8750 SoC feed
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OWNER }}/UniXNU-sm8750-common
+          path: UniXNU-sm8750-common
+          persist-credentials: false
+
+      - name: Check out this device repo
+        uses: actions/checkout@v4
+        with:
+          path: UniXNU-erhai-arm64e
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install host tools and show the SDK
+        working-directory: ${{ github.workspace }}/UniXNU
+        run: |
+          set -euo pipefail
+          brew install cmake ninja unifdef llvm mtools
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          xcodebuild -version
+          echo "iPhoneOS SDK: $(xcrun --sdk iphoneos --show-sdk-path)"
+          df -h .
+
+      - name: Board preflight + defconfig
+        working-directory: ${{ github.workspace }}/UniXNU
+        run: |
+          set -euo pipefail
+          python3 unixnu defconfig erhai_ipados27_defconfig \
+            -D "$DEVICE" --os "$OS_PROFILE"
+
+      - name: Fetch arm64e kernel sources (XNU 12377.121.6)
+        working-directory: ${{ github.workspace }}/UniXNU
+        run: |
+          set -euo pipefail
+          mkdir -p out/erhai/logs
+          python3 unixnu fetch -D "$DEVICE" --os "$OS_PROFILE" \
+            --local "$DEVICE" -j 3 2>&1 | tee out/erhai/logs/actions-fetch.log
+
+      - name: Build the arm64e kernel (prelink, no userdata)
+        working-directory: ${{ github.workspace }}/UniXNU
+        run: |
+          set -euo pipefail
+          python3 unixnu build kernel -D "$DEVICE" --os "$OS_PROFILE" \
+            --local "$DEVICE" -j 3 \
+            --unique-chip-id "$UNIQUE_CHIP_ID" \
+            2>&1 | tee out/erhai/logs/actions-kernel-build.log
+
+      - name: Report build artifacts
+        if: always()
+        working-directory: ${{ github.workspace }}/UniXNU
+        run: |
+          set -euo pipefail
+          echo "=== kernel out ==="
+          find out -maxdepth 4 -type f \( -name '*.macho' -o -name 'mach.*' -o -name 'kernel*' \) -printf '%p %s bytes\n' 2>/dev/null | head -n 40 || true
+          echo "=== build log tail ==="
+          tail -n 60 out/erhai/logs/actions-kernel-build.log 2>/dev/null || true
+
+      - name: Upload kernel and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: erhai-arm64e-kernel-${{ github.run_number }}
+          path: |
+            UniXNU/out/erhai/kernel/**
+            UniXNU/out/erhai/logs/**
+          if-no-files-found: warn
+          retention-days: 14
