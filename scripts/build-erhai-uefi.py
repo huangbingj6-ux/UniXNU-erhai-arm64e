@@ -69,16 +69,21 @@ def build(args):
         if drivers.is_dir():
             with args.stock_uefi.open("rb") as stock:
                 stock_hash = hashlib.file_digest(stock, "sha256").hexdigest()
-            if stock_hash != recipe["STOCK_SHA256"]:
+            expected_stock = args.stock_sha256 or recipe["STOCK_SHA256"]
+            if stock_hash != expected_stock:
                 raise ValueError("Stock UEFI image differs from the verified board input")
-            mapping = recipe["DRIVER_MAP"]
+            mapping = args.driver_map or recipe["DRIVER_MAP"]
             for relative, expected in json.loads(mapping.read_text(encoding="utf-8")).items():
                 path = drivers / relative
                 if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected["sha256"]:
                     raise ValueError(f"Existing Erhai DXE differs from the pinned stock module: {path}")
         else:
             pagani = args.pagani_binaries or args.uefi / "Binaries/pagani"
-            recipe["prepare"](args.stock_uefi, pagani, drivers)
+            if args.driver_map:
+                recipe["prepare"](args.stock_uefi, pagani, drivers,
+                                  driver_map=args.driver_map, stock_sha256=args.stock_sha256)
+            else:
+                recipe["prepare"](args.stock_uefi, pagani, drivers)
     elif not drivers.is_dir():
         raise ValueError("Supply --stock-uefi or prepare Binaries/erhai first")
     args.work.mkdir(parents=True)
@@ -119,6 +124,10 @@ def main():
                         help="exact OPD2413 uefi_a.img used to prepare Erhai DXE inputs")
     parser.add_argument("--pagani-binaries", type=lambda value: Path(value).resolve(),
                         help="Pagani DXE directory (default: Binaries/pagani in the UEFI checkout)")
+    parser.add_argument("--driver-map", type=lambda value: Path(value).resolve(), default=None,
+                        help="DXE GUID/hash map (default: pinned C.34 map)")
+    parser.add_argument("--stock-sha256", default=None,
+                        help="SHA-256 of the stock uefi image (default: pinned C.34 hash)")
     args = parser.parse_args()
     try:
         build(args)

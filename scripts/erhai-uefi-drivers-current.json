@@ -1,0 +1,232 @@
+{
+  "QcomPkg/Drivers/ButtonsDxe/ButtonsDxe.patched.efi": {
+    "name": "ButtonsDxe",
+    "sha256": "183eb03d872dd7ff85e3f7d84b477df3f8d5250d33612b8e6b18b920dc7e5368",
+    "guid": "5BD181DB-0487-4F1A-AE73-820E165611B3"
+  },
+  "QcomPkg/Drivers/CPRDxe/CPRDxe.efi": {
+    "name": "CPRDxe",
+    "sha256": "febff69083fbc7e543816009a5c0b0b0aaa9f0f3c364100daf2b8d55aaa54485",
+    "guid": "1B52138D-3FA3-4E50-B958-20887353F809"
+  },
+  "QcomPkg/Drivers/ChargerExDxe/ChargerExDxe.efi": {
+    "name": "ChargerExDxe",
+    "sha256": "57849b2e543b5cda2e8a1815654312a6ff425a8e789f2650ea8e0a300d023763",
+    "guid": "2E3042F3-2BB9-463F-8866-56D75B7C4AB0"
+  },
+  "QcomPkg/Drivers/ChipInfoDxe/ChipInfoDxe.efi": {
+    "name": "ChipInfo",
+    "sha256": "10b4137ba725922e5f9e6db39b8726fa6a2b9b3215aa042400baa66c1b11a5d4",
+    "guid": "10E193DF-9966-44E7-B17C-59DD831E20FC"
+  },
+  "QcomPkg/Drivers/ClockDxe/ClockDxe.patched.efi": {
+    "name": "ClockDxe",
+    "sha256": "95d1a6e288d797cbb17d36fc7c0efd7944d29277989a16bc482f94a1bb5f5309",
+    "guid": "4DB5DEA6-5302-4D1A-8A82-677A683B0D29"
+  },
+  "QcomPkg/Drivers/CmdDbDxe/CmdDbDxe.efi": {
+    "name": "CmdDbDxe",
+    "sha256": "6a1ef3a7f2369a1cd071b29e4224caf598a478fdead02e7f68a93c17a4fe4b3c",
+    "guid": "ABA01FF8-2CCB-4E12-8B2E-CD3F4A742993"
+  },
+  "QcomPkg/Drivers/DALSYSDxe/DALSYSDxe.efi": {
+    "name": "DALSys",
+    "sha256": "2c85ef85e38cb0856252750c5a8b992f26e2f79a30a71c38e5b5a91aa97c3042",
+    "guid": "8E9BD160-B184-11DF-94E2-0800200C9A66"
+  },
+  "QcomPkg/Drivers/DDRInfoDxe/DDRInfoDxe.efi": {
+    "name": "DDRInfoDxe",
+    "sha256": "5ec8029a563f1a5f05abfc480fda950fce11a2e83596e7b80c350fe23082a5e2",
+    "guid": "7DB0793A-4402-4BE1-906E-D0FABAD2707E"
+  },
+  "QcomPkg/Drivers/DisplayDxe/DisplayDxe.efi": {
+    "name": "DisplayDxe",
+    "sha256": "97c05d1c54bc8d6c61dd0399a22d7c6b71a78637883ced10d9d32da4c4eb9dc1",
+    "guid": "4138022F-06C7-4F79-9C94-7E33B511A4E7"
+  },
+  "QcomPkg/Drivers/EnvDxe/EnvDxeEnhanced.efi": {
+    "name": "EnvDxeEnhanced",
+    "sha256": "8c9d43e3e2df44090de90849924257a13dc75b70f92df72a448b7152fd75e2a4",
+    "guid": "90A49AFD-422F-08AE-9611-E788D3804845"
+  },
+  "QcomPkg/Drivers/GLinkDxe/GLinkDxe.efi": {
+    "name": "GlinkDxe",
+    "sha256": "8dfe3d0a34c75478e01f40494da0c3d22e3ba5a1b3cf6a7cba3edadfbed14e88",
+    "guid": "7942A7EB-B7D5-4E2E-B908-831E4DE55B58"
+  },
+  "QcomPkg/Drivers/GpiDxe/GpiDxe.efi": {
+    "name": "GpiDxe",
+    "sha256": "0d44e19824bfa4f9c4760774cf2b95993ed2fea3302d1b9fe3ae48d8d78cf463",
+    "guid": "569EA0DE-B557-4043-84CF-01103FE516E5"
+  },
+  "QcomPkg/Drivers/HALIOMMUDxe/HALIOMMUDxe.efi": {
+    "name": "HALIOMMU",
+    "sha256": "3906279ac635e68f51881b8c93e2446cf6b281f8ee1aadb00306165431bfe183",
+    "guid": "9A00771F-36D4-4DD5-8916-C48ED9B16B86"
+  },
+  "QcomPkg/Drivers/HWIODxe/HWIODxe.efi": {
+    "name": "HWIODxeDriver",
+    "sha256": "d45aa4f4cf5ccb4be393a49efc13c74a847667c82f75b1eba43870dc701802bd",
+    "guid": "AF9763A2-033B-4109-8E17-56A98D380C92"
+  },
+  "QcomPkg/Drivers/I2CDxe/I2CDxe.efi": {
+    "name": "I2C",
+    "sha256": "8c86f775a772b0d4a9d2385e9c96df2d64167cf3f48287dac1cf7e19e81b7a0d",
+    "guid": "04DE8591-D2B3-4077-BBBE-B12070094EB6"
+  },
+  "QcomPkg/Drivers/ICBDxe/ICBDxe.efi": {
+    "name": "ICBDxe",
+    "sha256": "8485e7af6cb9245f9d520e0c2f324a7d2ca5d2dd7efe856ea6b91d59a4d6f8c0",
+    "guid": "5824F9DE-17D2-4B1F-A5FE-5EB77FA53093"
+  },
+  "QcomPkg/Drivers/IPCCDxe/IPCCDxe.efi": {
+    "name": "IPCCDxe",
+    "sha256": "94c1c2e22025c9e59e01d983198b52ea68f7c47168e7fab777b90f54a29ae4bd",
+    "guid": "42031F68-1F0B-429B-93F1-0EB0CF89DDBF"
+  },
+  "QcomPkg/Drivers/MailboxDxe/MailboxDxe.efi": {
+    "name": "MailboxDxe",
+    "sha256": "630226d4940e69920e1c3a680ddb16dfbf5e1ba88035b68ae175ac1fe9aa21b3",
+    "guid": "E3095547-34B8-4BD4-8D8F-C3223C30318D"
+  },
+  "QcomPkg/Drivers/NpaDxe/NpaDxe.efi": {
+    "name": "NpaDxe",
+    "sha256": "7e5e68564c6c210a5bc03e2350ae8b4fc050590fe94fb6088af38d6e51332ff2",
+    "guid": "CB29F4D1-7F37-4692-A416-93E82E219711"
+  },
+  "QcomPkg/Drivers/PILDxe/PILDxe.efi": {
+    "name": "PILDxe",
+    "sha256": "0f91effb23f4a925ed4799147a50abfd9645411b226c8df8c8d055ec4704d5d3",
+    "guid": "1D317734-4083-47C6-83EA-E3A42F2A6BFF"
+  },
+  "QcomPkg/Drivers/PILProxyDxe/PILProxyDxe.efi": {
+    "name": "PILProxyDxe",
+    "sha256": "299821812a4e1e3366ccf975ffd3841801988ed0c8df5bde075592e619fd23e8",
+    "guid": "8CF9C920-D5E6-4DAC-BEF9-6E6A4EEC7ADD"
+  },
+  "QcomPkg/Drivers/PlatformInfoDxe/PlatformInfoDxe.efi": {
+    "name": "PlatformInfoDxeDriver",
+    "sha256": "3abc512015b35e989f52efc4bcd4d265ac36701b19442230bbe56c7697471f25",
+    "guid": "B105211B-BBBD-4ADD-A3B0-D1CF4A52154C"
+  },
+  "QcomPkg/Drivers/PmicGlinkDxe/PmicGlinkDxe.efi": {
+    "name": "PmicGlinkDxe",
+    "sha256": "1b050908a290bec73819d232899875ceb25deaa401115a0cebd741bec661f38b",
+    "guid": "6D4A9CF7-CC0C-42B0-AA89-F6A6A8D99273"
+  },
+  "QcomPkg/Drivers/PwrUtilsDxe/PwrUtilsDxe.efi": {
+    "name": "PwrUtilsDxe",
+    "sha256": "b4cf51ee3f1099303a0bc381abec5eb72fddba80f4b30f0b443f14784c1d23b3",
+    "guid": "0401B830-BFF9-44A2-A5F6-95734A33C017"
+  },
+  "QcomPkg/Drivers/QcomScmiDxe/QcomScmiDxe.efi": {
+    "name": "QcomScmiDxe",
+    "sha256": "708d33f214dea1f59bf12ad0a230e9d20a47b55e45217eddc463d1a518169de8",
+    "guid": "9585984C-F027-45E9-AFDF-ADAA6DFAAAC7"
+  },
+  "QcomPkg/Drivers/QupDxe/QupDxe.efi": {
+    "name": "Qup",
+    "sha256": "62cc8aa8d595ded826b6d05a64161e6b32f693baf90ba156a1872defb26ed09a",
+    "guid": "A16B79D2-AFE0-4AED-A3AB-8CE3FD0F8C71"
+  },
+  "QcomPkg/Drivers/RpmhDxe/RpmhDxe.efi": {
+    "name": "RpmhDxe",
+    "sha256": "cc56e2edbb3cb8bf399f9132e9b0be23b877ee2f211b24b9105f5b14097e3dc4",
+    "guid": "CB29F4D1-7F37-4692-A416-93E82E219766"
+  },
+  "QcomPkg/Drivers/RscDxe/RscDxe.efi": {
+    "name": "RscDxe",
+    "sha256": "690bf66eff2d3e28e22370fa41dc6a8c78a1d1ee3254c073e2441fbf1d601def",
+    "guid": "EA888DF7-D431-44AF-844C-7B29390F2758"
+  },
+  "QcomPkg/Drivers/SPIDxe/SPIDxe.efi": {
+    "name": "SPI",
+    "sha256": "95ca1f9c6cb1ae2d966a74953d2e11cdb905feaeb98782f38956f1a9566445c8",
+    "guid": "7A32BD23-F735-4F57-AA1A-447D2FE3BE0D"
+  },
+  "QcomPkg/Drivers/SPMIDxe/SPMIDxe.patched.efi": {
+    "name": "SPMI",
+    "sha256": "40d71a9a160820daea8342b2b1c30a004a3b52bb528bdc68c9b5513b66097961",
+    "guid": "2A7B4BEF-80CD-49E1-B473-374BA4D673FC"
+  },
+  "QcomPkg/Drivers/SPSSDxe/SPSSDxe.efi": {
+    "name": "SPSSDxe",
+    "sha256": "060dfcdaae5be98876c768e5c148c3596bca168220f38c3e24f3ca0718b7ffdf",
+    "guid": "5D787B6C-6254-43F5-A7A8-CB25329CF97E"
+  },
+  "QcomPkg/Drivers/SdccDxe/SdccDxe.efi": {
+    "name": "SdccDxe",
+    "sha256": "ce4a4058c32e36bd821d271452e56ed5be4c494d368f5944cf8a5d6172292443",
+    "guid": "F10F76DB-42C1-533F-34A8-69BE24653110"
+  },
+  "QcomPkg/Drivers/SmemDxe/SmemDxe.efi": {
+    "name": "SmemDxe",
+    "sha256": "3066bd9160a907a93749a6824f122d76901fd4fc886ffbd4cba85f4149193977",
+    "guid": "F541D663-4A48-40AA-AABF-FF158CCAE34C"
+  },
+  "QcomPkg/Drivers/TLMMDxe/TLMMDxe.efi": {
+    "name": "DALTLMM",
+    "sha256": "647f21ba0440377456c31ab369b84964d2bfd22ffeb9fc110b1f47bcef2d20f0",
+    "guid": "8681CC5A-0DF6-441E-B4B8-E915C538F067"
+  },
+  "QcomPkg/Drivers/TsensDxe/TsensDxe.efi": {
+    "name": "TsensDxe",
+    "sha256": "50098b9e94a046a3c3c3a5df93100fcc36859028552bff2699a65f5a8e414ef5",
+    "guid": "F09AD92E-485C-9CDB-3E05-3385C38F94CC"
+  },
+  "QcomPkg/Drivers/UFSDxe/UFSDxe.patched.efi": {
+    "name": "UFSDxe",
+    "sha256": "243c090958566b1574df988f02e8ee0742840ba77b346c423b96a13c9e26b7f6",
+    "guid": "0D35CD8E-97EA-4F9A-96AF-0F0D89F76567"
+  },
+  "QcomPkg/Drivers/ULogDxe/ULogDxe.efi": {
+    "name": "ULogDxe",
+    "sha256": "0f67df873889f97ccf684f1792bf538163f4ac26bd434d0fab4d9f6e2fc0a19a",
+    "guid": "E43128A8-8692-42B6-8AFA-676158578D18"
+  },
+  "QcomPkg/Drivers/UsbConfigDxe/UsbConfigDxe.patched.efi": {
+    "name": "UsbConfigDxe",
+    "sha256": "f0144047c352f0602c73064180db0aa073180b12813e8ba3cdf8dfe23bed3c6c",
+    "guid": "CD823A4D-7DEC-4531-AE5D-4134FA4127B8"
+  },
+  "QcomPkg/Drivers/UsbDeviceDxe/UsbDeviceDxe.efi": {
+    "name": "UsbDeviceDxe",
+    "sha256": "6ae3d5648181a7998d5f19412bf72b554bae2ab0e12a768f12b30d3280d2820e",
+    "guid": "3299A266-15F0-4346-8318-716336736D3E"
+  },
+  "QcomPkg/Drivers/UsbInitDxe/UsbInitDxe.efi": {
+    "name": "UsbInitDxe",
+    "sha256": "8ce8367f9a5cb2807a504f85240e1b72019c2d286111c1b83d74d2fbaaa5cb26",
+    "guid": "0A134F0E-075E-40B3-9C63-3B3906804663"
+  },
+  "QcomPkg/Drivers/UsbMsdDxe/UsbMsdDxe.patched.efi": {
+    "name": "UsbMsdDxe",
+    "sha256": "b971da9a0acb7de856af60c1ba1a79e95ff11e1e00650d5e90ffa7f0da8d729e",
+    "guid": "5AF77F10-90DF-4E7E-8325-A17EC09D5443"
+  },
+  "QcomPkg/Drivers/UsbPwrCtrlDxe/UsbPwrCtrlDxe.efi": {
+    "name": "UsbPwrCtrlDxe",
+    "sha256": "6a4d2ff034093c9095fd2cb476677e7c82144505b860e65a80d49b84741a5e8e",
+    "guid": "11FAED4C-B21F-4D88-8E48-C4C28A1E50DF"
+  },
+  "QcomPkg/Drivers/UsbfnDwc3Dxe/UsbfnDwc3Dxe.efi": {
+    "name": "UsbfnDwc3Dxe",
+    "sha256": "5dd2f6b26cf03c5dde98dfdcf3f478d5088d0cd00439f1a30ef375d96e7fb3f3",
+    "guid": "94F8A6A7-DC34-4101-88C1-99179CCEAE83"
+  },
+  "QcomPkg/Drivers/VcsDxe/VcsDxe.efi": {
+    "name": "VcsDxe",
+    "sha256": "ddad94fe1c181dadec96b21d1351659e4ba8f77e454dcc9cc319a53ca0b4153d",
+    "guid": "8BD3B475-401A-4B0B-9315-EDEE61A1EAE5"
+  },
+  "QcomPkg/Drivers/XhciDxe/XhciDxe.efi": {
+    "name": "XhciDxe",
+    "sha256": "31c909dc3f0c42ed3b123a622fe0c6e51cab558244bc77d5117929be12a30712",
+    "guid": "B7F50E91-A759-412C-ADE4-DCD03E7F7C28"
+  },
+  "QcomPkg/Drivers/XhciPciEmulationDxe/XhciPciEmulationDxe.efi": {
+    "name": "XhciPciEmulation",
+    "sha256": "4f867b953968474b8ed9e85bb2db34afb5498e419f64b777be179d9229951740",
+    "guid": "BEB12BEE-F6E1-11E1-9FB8-6C626DE4AEB1"
+  }
+}

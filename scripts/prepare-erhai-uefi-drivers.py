@@ -4,10 +4,12 @@
 import argparse
 import hashlib
 import json
+import lzma
 from pathlib import Path
 import shutil
 import struct
 import tempfile
+import uuid
 
 
 STOCK_SHA256 = "ca72c899177c54a6fa2876d65c9881ba1cbb4ef3dd3afcd584e33ec1194e2dac"
@@ -29,41 +31,90 @@ def firmware_volume(data):
     raise ValueError("Expected the stock firmware volume at 0xa7000000")
 
 
-def children(obj):
-    return getattr(obj, "objects", None) or ()
+def _u24(data):
+    return data[0] | (data[1] << 8) | (data[2] << 16)
 
 
-def filesystems(obj):
-    for child in children(obj):
-        if type(child).__name__ == "FirmwareFileSystem":
-            yield child
-        yield from filesystems(child)
+def _align(value, alignment):
+    return (value + alignment - 1) & ~(alignment - 1)
+
+
+LZMA_GUID = uuid.UUID("ee4e5898-3914-4259-9d6e-dc7bd79403cf")
+
+
+def _collect_sections(data, found, start=0):
+    p = start
+    while p + 4 <= len(data):
+        size = _u24(data[p:p+3])
+        kind = data[p+3]
+        header = 4
+        if size == 0xffffff:
+            size = struct.unpack_from("<I", data, p+4)[0]
+            header = 8
+        if p + size > len(data):
+            break
+        section = data[p:size]
+        body = section[header:size]
+        if kind == 0x10 and body[:2] == b"MZ":
+            found[hashlib.sha256(body).hexdigest()] = body
+        elif kind == 0x02 and len(section) >= 24:
+            guid = uuid.UUID(bytes_le=section[4:20])
+            data_offset = struct.unpack_from("<H", section, 20)[0]
+            if guid == LZMA_GUID:
+                try:
+                    raw = section[data_offset:size]
+                    props = raw[0]
+                    dictionary_size = int.from_bytes(raw[1:5], "little")
+                    filters = [{"id": lzma.FILTER_LZMA1,
+                                "dict_size": dictionary_size,
+                                "lc": props % 9,
+                                "lp": (props // 9) % 5,
+                                "pb": props // 45}]
+                    decompressed = lzma.LZMADecompressor(
+                        format=lzma.FORMAT_RAW, filters=filters).decompress(raw[13:])
+                    idx = decompressed.find(b"_FVH")
+                    if idx >= 40:
+                        _collect_volume(decompressed[idx-40:], found)
+                    else:
+                        _collect_sections(decompressed, found)
+                except Exception:
+                    pass
+        elif kind == 0x17:
+            _collect_volume(body, found)
+        else:
+            _collect_sections(section, found)
+        p = _align(p + size, 4)
+
+
+def _collect_volume(volume, found):
+    if len(volume) < 56 or volume[40:44] != b"_FVH":
+        return
+    p = _align(struct.unpack_from("<H", volume, 48)[0], 8)
+    while p + 24 <= len(volume):
+        size = _u24(volume[p+20:p+23])
+        header = 24
+        if volume[p+19] & 0x01:
+            size = struct.unpack_from("<Q", volume, p+24)[0]
+            header = 32
+        if size < header or p + size > len(volume):
+            break
+        _collect_sections(volume[p:p+size], found, header)
+        p = _align(p + size, 8)
 
 
 def extract_pinned_drivers(data, required_hashes):
-    from uefi_firmware import AutoParser
-
     found = {}
-    root = AutoParser(firmware_volume(data)).parse()
-    if root is None:
-        raise ValueError("Could not parse the stock firmware volume")
-    for filesystem in filesystems(root):
-        for file in children(filesystem):
-            for section in children(file):
-                for item in (section, *children(section)):
-                    if getattr(item, "type", None) != 0x10 or not item.data:
-                        continue
-                    digest = hashlib.sha256(item.data).hexdigest()
-                    if digest in required_hashes:
-                        found[digest] = item.data
-    return found
+    _collect_volume(firmware_volume(data), found)
+    return {digest: found[digest] for digest in required_hashes if digest in found}
 
 
-def prepare(stock, pagani, output):
+def prepare(stock, pagani, output, driver_map=None, stock_sha256=None):
     data = stock.read_bytes()
-    if hashlib.sha256(data).hexdigest() != STOCK_SHA256:
+    expected_sha = stock_sha256 or STOCK_SHA256
+    if hashlib.sha256(data).hexdigest() != expected_sha:
         raise ValueError("Stock uefi image differs from the verified input")
-    mapping = json.loads(DRIVER_MAP.read_text(encoding="utf-8"))
+    mapping_path = driver_map or DRIVER_MAP
+    mapping = json.loads(mapping_path.read_text(encoding="utf-8"))
     images = extract_pinned_drivers(data, {entry["sha256"] for entry in mapping.values()})
     for relative, entry in mapping.items():
         if not (pagani / relative).is_file():
@@ -88,11 +139,16 @@ def main():
     parser.add_argument("--stock-uefi", type=Path, required=True)
     parser.add_argument("--pagani-binaries", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True, help="new Binaries/erhai directory")
+    parser.add_argument("--driver-map", type=Path, default=None,
+                        help="DXE GUID/hash map (default: pinned C.34 map)")
+    parser.add_argument("--stock-sha256", default=None,
+                        help="SHA-256 of the stock uefi image (default: pinned C.34 hash)")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("output already exists")
     try:
-        prepare(args.stock_uefi, args.pagani_binaries, args.output)
+        prepare(args.stock_uefi, args.pagani_binaries, args.output,
+                args.driver_map, args.stock_sha256)
     except (ImportError, OSError, ValueError, struct.error) as error:
         parser.exit(1, f"prepare-erhai-uefi-drivers: {error}\n")
 
