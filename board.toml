@@ -17,6 +17,13 @@
 "soc_source" = "sm8750"
 "os_profile" = "ipados-27.0.1-24A446"
 
+# Measured from `su -c cat /proc/partitions` on this unit: sda15 is the
+# userdata partition, 232291404 KiB starting at LBA 3643634 in 4096-byte units.
+[userdata]
+"first_lba" = 3643634
+"last_lba" = 61716484
+"lba_bytes" = 4096
+
 [kernel]
 # The iPadOS 27 profile supplies [kernel.prelink] (XNU 12377.121.6, 24A446
 # kernelcache). Do NOT re-add the iPadOS 17 NativePrelink block here: it pins
@@ -139,7 +146,9 @@ kernel_args = [
 tool = "scripts/build-boot-runtime.py"
 target = "ios27"
 build = "24A446"
-data_gib = 8
+# 215 GiB matches the measured 221.5 GiB userdata window (sheng uses the same
+# value on its 256 GB part); the seed is created sparse and retained for reinstalls.
+data_gib = 215
 skip_setup = true
 trust_components = ["StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache"]
 wallpapers = ["ipados27", "ipados27-floating"]
