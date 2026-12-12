@@ -3,8 +3,14 @@ name: erhai arm64e / iPadOS 27 kernel build
 # Stage 2 Go/No-Go for the SM8750 arm64e (M2-class) port.
 # This is a REAL build: fetch the XNU 12377.121.6 sources and compile an
 # arm64e kernel with the Apple kexts prelinked. It does NOT produce a bootable
-# image yet (that needs userdata/IPSW seed) and does NOT touch the device.
-# The config-check workflow already proved the component graph resolves.
+# image yet (that needs userdata/IPSW seed + Mu-Silicium firmware) and does NOT
+# touch the device. The config-check workflow already proved the component graph resolves.
+#
+# NOTE: Runs on Ubuntu, not macOS. Two earlier macos-15 runs were cancelled by
+# GitHub after ~15 min in the runner queue with zero steps executed (free-tier
+# macOS capacity contention). UniXNU's kernel step is a first-class Linux path
+# via scripts/linux/setup-toolchain.py (see docs/zh/building.md "Linux 主机"),
+# so Linux avoids the macOS queue entirely and does not need Xcode or an Apple ID.
 
 on:
   workflow_dispatch:
@@ -37,7 +43,7 @@ env:
 
 jobs:
   kernel:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
     defaults:
       run:
@@ -65,16 +71,16 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
-      - name: Install host tools and show the SDK
+      - name: Install the UniXNU Linux toolchain
         working-directory: ${{ github.workspace }}/UniXNU
         run: |
           set -euo pipefail
-          brew install cmake ninja unifdef llvm mtools
-          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
-          xcodebuild -version
-          echo "iPhoneOS SDK: $(xcrun --sdk iphoneos --show-sdk-path)"
+          sudo python3 scripts/linux/setup-toolchain.py --package-manager apt
+          # Report the resolved toolchain so a toolchain failure is obvious in the log.
+          python3 scripts/linux/setup-toolchain.py --check || true
+          clang --version | head -n 1 || true
           df -h .
 
       - name: Board preflight + defconfig
@@ -86,6 +92,10 @@ jobs:
 
       - name: Fetch arm64e kernel sources (XNU 12377.121.6)
         working-directory: ${{ github.workspace }}/UniXNU
+        env:
+          # prepare-xnu-source.py enumerates Apple sources via the GitHub API;
+          # anonymous calls from hosted runners hit the shared 60/h limit (403).
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p out/erhai/logs
@@ -94,6 +104,8 @@ jobs:
 
       - name: Build the arm64e kernel (prelink, no userdata)
         working-directory: ${{ github.workspace }}/UniXNU
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python3 unixnu build kernel -D "$DEVICE" --os "$OS_PROFILE" \
@@ -107,9 +119,11 @@ jobs:
         run: |
           set -euo pipefail
           echo "=== kernel out ==="
-          find out -maxdepth 4 -type f \( -name '*.macho' -o -name 'mach.*' -o -name 'kernel*' \) -printf '%p %s bytes\n' 2>/dev/null | head -n 40 || true
+          find out -maxdepth 6 -type f \( -name '*.macho' -o -name 'mach.*' -o -name 'kernel*' \) -printf '%p %s bytes\n' 2>/dev/null | head -n 40 || true
           echo "=== build log tail ==="
-          tail -n 60 out/erhai/logs/actions-kernel-build.log 2>/dev/null || true
+          tail -n 80 out/erhai/logs/actions-kernel-build.log 2>/dev/null || true
+          echo "=== fetch log tail ==="
+          tail -n 40 out/erhai/logs/actions-fetch.log 2>/dev/null || true
 
       - name: Upload kernel and logs
         if: always()
