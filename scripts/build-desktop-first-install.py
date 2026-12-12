@@ -43,6 +43,8 @@ def read_config(path):
     path_keys = (*SOURCES, "output", "owner_key", "ram_data", "touch_firmware",
                  "stock_uefi", "setup_boot", "iomem", "uefi", "uefi_python",
                  "gpu_artifact", "toolchain", "clang_bin", "edk_tools", "ipsw_cache")
+    if "driver_map" in config:
+        config["driver_map"] = (path.parent / Path(config["driver_map"]).expanduser()).resolve()
     for name in path_keys:
         if name in config:
             config[name] = (path.parent / Path(config[name]).expanduser()).resolve()
@@ -163,6 +165,8 @@ def build(config, env):
         "--gpu-artifact", gpu, "--gpu-out", out / "gpu",
         "--uefi", config["uefi"], "--darwinboot-u", sources["darwinboot"],
         "--uefi-python", config["uefi_python"], "--stock-uefi", config["stock_uefi"],
+        *(["--driver-map", str(config["driver_map"])] if config.get("driver_map") else []),
+        *(["--stock-sha256", config["stock_sha256"]] if config.get("stock_sha256") else []),
         "--iomem", config["iomem"], "--setup-boot", config["setup_boot"],
         "--dtb-out", out / "dtb",
         "--uefi-work", out / "uefi", "--work", out / "inputs",

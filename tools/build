@@ -402,7 +402,8 @@ def stage_uefi(args):
     command = [python, "scripts/build-erhai-uefi.py",
                "--uefi", args.uefi, "--unixnu", unixnu, "--darwinboot", args.darwinboot_u,
                "--dtb", firmware_dtb, "--iomem", args.iomem, "--work", args.uefi_work]
-    for flag, value in (("--stock-uefi", args.stock_uefi), ("--pagani-binaries", args.pagani_binaries)):
+    for flag, value in (("--stock-uefi", args.stock_uefi), ("--pagani-binaries", args.pagani_binaries),
+                        ("--driver-map", args.driver_map), ("--stock-sha256", args.stock_sha256)):
         if value:
             command += [flag, value]
     return run(command)
@@ -950,6 +951,8 @@ def main():
     parser.add_argument("--uefi-work", default="work/uefi", help="staging directory for the UEFI build")
     parser.add_argument("--uefi-python", help="interpreter with edk2toolext installed (default: this one)")
     parser.add_argument("--stock-uefi", help="exact OPD2413 stock uefi_a.img for the UEFI build")
+    parser.add_argument("--driver-map", help="DXE GUID/hash map matching --stock-uefi")
+    parser.add_argument("--stock-sha256", help="SHA-256 of --stock-uefi, overriding the pinned C.34 hash")
     parser.add_argument("--pagani-binaries", help="Pagani DXE template directory for the UEFI build")
     parser.add_argument("--a830-out", default="work/a830/libErhaiS9Metal639.a")
     parser.add_argument("--display-out", default="work/display/libErhaiPresentDisplay.late.a")
