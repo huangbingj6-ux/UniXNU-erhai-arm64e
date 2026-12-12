@@ -1,0 +1,58 @@
+# erhai arm64e / iPadOS 27 board configuration (DRAFT).
+# This is a target template, NOT yet wired into ./unixnu. It documents the exact
+# edits to board.toml needed to switch from iPad7,1/21H461 (arm64) to the
+# iPadOS 27.0.1/24A446 arm64e profile, following UniXNU-sheng's board.toml.
+# Do not overwrite board.toml until a build resolves this configuration.
+
+"schema_version" = 2
+
+["board"]
+"name" = "erhai"
+"soc" = "SM8750"
+"description" = "OnePlus Pad 2 Pro OPD2413: arm64e / iPadOS 27 bring-up"
+"kit" = "erhai"
+"soc_source" = "sm8750"          # NEW: UniXNU-sm8750-common (was absent / inline)
+"os_profile" = "ipados-27.0.1-24A446"   # CHANGED from implicit 17.7.11
+
+["kernel"]
+"defconfig" = "erhai_ipados27_defconfig"
+# arm64e uses chained fixups, not XnuPrelink roots. sheng's iPadOS 27 override
+# sets kernel.prelink.roots but arm64e needs no prelink (MH_FILESET kernelcache
+# with stripped symbols, kexts jump directly into the kernel).
+"config_fragments" = ["arch:configs/common.config", "soc:configs/sm8750.config", "os:configs/ipados.config"]
+"patch_series" = ["arch:patches/xnu/series", "soc:patches/xnu-12377/series", "os:patches/xnu/series", "device:patches/xnu-12377/series"]
+"archives" = ["component:ArmDTPlatform", "component:ArmCpu", "component:Adreno830"]
+
+["feeds"]
+# Add a soc source pointing to UniXNU-sm8750-common at a REVIEWED commit.
+# The commit below is a placeholder until the SoC repo is published and pinned.
+# [[source]]
+# kind = "soc"
+# name = "sm8750"
+# git = "https://github.com/<owner>/UniXNU-sm8750-common.git"
+# commit = "<40-hex reviewed commit>"
+
+["payload"]
+# iPadOS 27 arm64e runtime, per sheng's [payload.runtime]:
+#   target = "ios27", build = "24A446"
+#   trust_components = StaticTrustCache, Cryptex1,SystemTrustCache, Cryptex1,AppTrustCache
+#   wallpapers = ipados27, ipados27-floating
+#   appsync = true
+# chip_id / owned_memory_size come from the ADT; for SM8750 the measured
+# 8 GiB-class window must be re-derived from /proc/iomem (see device-inputs/).
+"unique_chip_id" = "required"
+
+["adt"]
+# DO NOT reuse the iPad7,1 values blindly. iPadOS 27 profile expects a
+# different product identity than iPad7,1/J120AP. Derive from the pinned
+# 24A446 DeviceTree, then set [adt.product] model / gamut accordingly.
+
+["os_profile_notes"]
+# Why not iPadOS 18: iOS/iPadOS 18 is the last arm64 release; 27 is arm64e-only
+# and is the profile UniXNU actively maintains (official arm64e guide).
+# The profile pins a specific IPSW: iPad17,3 / 24A446 (j820ap, chip_id 33090),
+# kernelcache SHA-256 38e6d9fa... Do NOT substitute another iPad's IPSW.
+# arm64e is an architecture, not a device model: our hardware is SM8750/erhai,
+# but the userland comes from the profile's fixed iPad17,3 restore.
+# XNU is 12377.121.6 (Darwin 26 syscalls added by patches); Darwin 26 source
+# is not public, so the profile stays on the xnu-12377 series.

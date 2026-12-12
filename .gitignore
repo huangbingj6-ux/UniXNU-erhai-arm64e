@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.cache/
+out/
+work/
+build.*/
+*.img
+*.macho
+*.a
+*.o
+*.log
+*.tar.gz

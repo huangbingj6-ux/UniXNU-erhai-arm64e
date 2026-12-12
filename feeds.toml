@@ -1,0 +1,10 @@
+# Device feeds for erhai arm64e bring-up.
+# The sm8750 SoC repo is a local draft (not published); point at it directly.
+# TODO: replace with a reviewed commit once UniXNU-sm8750-common is published.
+
+[[source]]
+kind = "soc"
+name = "sm8750"
+# Local draft source (unixnu reads the `local` key, not `path`).
+# TODO: publish and switch to git + pinned commit before a real fetch.
+local = "../UniXNU-sm8750-common"

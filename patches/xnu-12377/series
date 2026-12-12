@@ -1,0 +1,3 @@
+# Device-local XNU patches for erhai arm64e bring-up.
+# The arm64e kernel patch chain comes from arch:patches/xnu/series and
+# os:patches/xnu/series. Add SM8750/erhai-specific patches here only.

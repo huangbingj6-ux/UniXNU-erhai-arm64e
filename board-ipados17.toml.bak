@@ -1,0 +1,324 @@
+# OnePlus Pad 2 Pro (erhai / OPD2413, SM8750P) — UniXNU device repository.
+#
+# Ported from UniXNU/UniXNU-sheng (Xiaomi Pad 6S Pro, SM8550) — the only board
+# that has been reported to reach an iPadOS home screen. Everything that is
+# identity or Apple-side plumbing is copied from sheng on purpose: both boards
+# boot the *same unchanged* iPad7,1 / iPadOS 17.7.11 (21H461) restore image, so
+# the platform expert has to believe it is an iPad Pro (12.9-inch) 2nd gen.
+#
+# Hardware values measured on this unit (adb, /proc/iomem, /proc/meminfo):
+#   FD base/size  0xA7000000 / 0x2A8000   (stock uefi_a ELF PT_LOAD)
+#   splash_region 0xFC800000 + 0x2B00000  (live DT /reserved-memory/splash_region)
+#   GICD          0x16000000 + 0x10000    /proc/iomem "GICD"
+#   GICR          0x16080000 + 0x200000   /proc/iomem "GICR", stride 0x40000
+#   APSS_HM       0x16000000 + 0x02000000 MemoryMapLib "APSS_HM"
+#   timebase      19.2 MHz                CNTFRQ_EL0
+#   DRAM base     0x80000000              /proc/iomem gunyah_hyp
+#   panel         3392x2400  qcom,mdss_dsi_panel_XN242_P_D_A0024_vid
+#   touch         novatek,nf_nt36536
+#   UFS           0x1d84000              1d84000.ufshc
+#
+# The target image is an iPad7,1 restore: 6.36 GiB IPSW, 44 MiB kernelcache.
+
+[board]
+name = "erhai"
+soc = "SM8750"
+description = "OnePlus Pad 2 Pro OPD2413: iPad7,1 userland bring-up"
+kit = "erhai"
+
+# The target OS image: the unchanged iPad7,1 iPadOS 17.7.11 restore.
+# sha256 of the extracted kernelcache is pinned in [kernel.prelink]; the
+# extracted members are cached under out/ipsw/21H461/.
+[ipsw]
+url = "https://updates.cdn-apple.com/2025SpringFCS/fullrestores/122-77166/DCA6CFE8-90E9-4B92-880D-3DE171798E40/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
+product = "iPad7,1"
+version = "17.7.11"
+build = "21H461"
+device_class = "j120ap"
+chip_id = 0x8011
+board_id = 12
+fetch = ["KernelCache", "DeviceTree", "StaticTrustCache", "Cryptex1,SystemTrustCache"]
+
+[kernel]
+defconfig = "erhai_defconfig"
+# The prelink (below) is what makes the payload kernel carry Apple's own kexts,
+# so source_only must stay false: export_source() refuses to run alongside
+# [kernel.prelink], and a source-only kernel has __PRELINK_TEXT size 0 and no
+# Apple drivers at all — it can reach the platform expert and nothing further.
+source_only = false
+# Ordering follows UniXNU-sheng/board.toml. build-boot-progress.py is what puts
+# the S1..S6 screen checkpoints in; without it CONFIG_XNU_BOOT_PROGRESS=y is a
+# no-op and a silent hang looks identical to "the kernel never started".
+archives = [
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+  "build-arm-platform.py",
+  "build-boot-progress.py",
+  "build-libpthread-kernel.py",
+]
+
+# The prelink is what makes the payload kernel carry Apple's own kexts.
+#
+# sheng (SM8550) shipped a larger root set that included AMFI and PMGR. That set
+# is WRONG on SM8750: AppleMobileFileIntegrity asks the policy manager for every
+# decision and panics with "AMFI: No PMGR" (ConfigurationSettings.cpp:235) when
+# no PMGR has published its nub, and nothing on this board publishes one.
+# 7Night-kqx/UniXNU-dada (Xiaomi 15, same SM8750) documents this and ships the
+# reduced set below; IssacL04/UniXNU-Pagani_SM8750 (OnePlus 13T, same SM8750)
+# drops the whole prelink for first boot. Follow dada.
+#
+# The four kexts that would drag AMFI back in through OSBundleLibraries:
+#   com.apple.iokit.IOGPUFamily            (GPU)
+#   com.apple.iokit.IOMobileGraphicsFamily (display accelerator)
+#   com.apple.iokit.IOHIDFamily            (input stack, + IOHIDEventDriver)
+#   com.apple.security.sandbox             (sandbox)
+# None is needed for the video console: that is XNU's own pexpert console,
+# drawn straight into the framebuffer DarwinBoot fills from the UEFI GOP.
+[kernel.prelink]
+tool = "kits/NativePrelink/emit_prelink.py"
+kernel = "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf"
+kernelcache_sha256 = "f18b4df865405f2a287b84977d7aca745e056d656d9fc9df1662970ce2969de7"
+slide = "-0x1000000"
+# No early_security_init on this board. That entry runs the original
+# AppleMobileFileIntegrity initializer; XNU only calls an early security
+# initializer when the prelink metadata names one, so dropping it keeps the
+# AMFI path off entirely. dada does the same for the same reason.
+roots = [
+  "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib",
+  "com.apple.driver.AppleARMPlatform",
+  "com.apple.driver.AppleARMWatchdogTimer",
+  "com.apple.driver.AppleAudioClockLibs",
+  "com.apple.driver.AppleEffaceableStorage",
+  "com.apple.driver.AppleIISController",
+  "com.apple.driver.AppleM2ScalerCSCDriver",
+  # AMFI and its policy manager are deliberately absent; see the note above.
+  "com.apple.driver.IODARTFamily",
+  "com.apple.filesystems.apfs",
+  "com.apple.iokit.CoreAnalyticsFamily",
+  "com.apple.iokit.IOAVFamily",
+  "com.apple.iokit.IOAudio2Family",
+  "com.apple.iokit.IOCECFamily",
+  "com.apple.iokit.IOCryptoAcceleratorFamily",
+  "com.apple.iokit.IOHDCPFamily",
+  "com.apple.iokit.IOReportFamily",
+  "com.apple.iokit.IOSlowAdaptiveClockingFamily",
+  "com.apple.iokit.IOStorageFamily",
+  "com.apple.iokit.IOSurface",
+  "com.apple.kec.Libm",
+  "com.apple.kec.corecrypto",
+  "com.apple.kext.AppleMatch",
+  "com.apple.kext.CoreTrust",
+  "com.apple.security.AppleImage4",
+]
+
+[payload]
+volume = "ERHAIESP"
+# A prelinked source kernel is ~67 MiB, and the ADT adds ~11 KiB. 192 MiB is the
+# next power-of-two-ish step that leaves room for a Data seed later, and still
+# sits inside the decompressed region this board's ABL has been booting from.
+# The packer reports the exact requirement if this ever becomes too small.
+size_mib = 192
+loader = "firmware"
+title = "OnePlus Pad 2 Pro: iPad7,1 bring-up"
+# sheng records 0x80000000 as the SMEM RAM-table value on SM8550 hardware and
+# the iPad7,1 kernelcache is qualified against it. Our 0x2E0000000 was the
+# Android-visible total, not the window DarwinBoot hands over, and passing a
+# figure the kernelcache never saw only invites a disagreeing memory map.
+dram_size = "0x80000000"
+timeout = 10
+# Patch the panic path so a panic paints the screen instead of disappearing?
+# payload.py shells out to <tree>/scripts/patch-xnu-entry-probe.py, which does
+# NOT exist in the upstream tree this board builds from — it lives in
+# UniXNU-sheng's own scripts/. Enabling this makes the payload step fail with
+# "No such file or directory" after the whole kernel has been built. Kept off
+# until that script is vendored into the device patch.
+# Consequence: a panic on this board prints to a serial port nothing is
+# listening to, and the screen simply stops. S1..S6 / boot-progress is the
+# substitute, and it works without any patching.
+panic_screen = false
+# Copied verbatim from the image that reached the Home Screen with the GPU compositing
+# (`EFI/UniXNU/unixnu.toml` inside Mu-erhai-local-ufs-smp8-a830-ngp-dmac-sysmem-bgrx.img), in
+# the same order. Every switch below has a line or a picture behind it in docs/STATUS.md; the
+# earlier list here was the first-boot set and had drifted - it ran one CPU and passed none of
+# the GPU hand-off flags, so a kernel built from this file would have booted without Metal.
+#
+# Two values came from IssacL04/UniXNU-Pagani_SM8750 (OnePlus 13T, same SM8750):
+#
+#   kt_fixed_zones=240  sheng's 120 is below what a source XNU needs. The type
+#       allocator asserts n_zones_sig + n_zones_type + 1 <= 32 (kalloc.c:1779);
+#       pagani measured 33 slots needed at the default 260-zone budget and 30 at
+#       240, and the assert fired on the device at the smaller value. Nothing in
+#       the erhai build changes that distribution, so 120 is a guaranteed panic.
+#
+#   cpus=8  was cpus=1 during bring-up, when the secondary-core entry path, the
+#       per-core stacks and the GIC redistributor had not been exercised. They
+#       have: every image that reached the Home Screen carries cpus=8 sheng-smp=1
+#       sheng-smp-gic=1 armcpu-self-ipi=1, and /reserved-memory and the ADT both
+#       publish the eight measured cores (cpu_regs below).
+kernel_args = [
+  "-v",
+  # Display and GPU hand-off. Without these the kernel boots, the panel is dark and
+  # backboardd has no Metal device: this is the difference between the diagnostic
+  # profile and the desktop one.
+  "sheng-gpu-addon=1",
+  "offline-mobile-graphics-load=1",
+  "offline-legacy-register=1",
+  "offline-legacy-phase=4",
+  "offline-legacy-gop=1",
+  "offline-legacy-pm=1",
+  "offline-legacy-validate=1",
+  "offline-legacy-transfer=1",
+  "offline-legacy-cpu-present=1",
+  "offline-legacy-unit-scale=2",
+  "sheng-fb-diff=1",
+  "sheng-fb-gpu=1",
+  "sheng-gpu-handoff=1",
+  "sheng-gpu-desktop-metal=1",
+  "sheng-dpu-pat=50462721",
+  "sheng-tu-debug=sysmem,nocb",
+  "sheng-backlight=1",
+  "erhai-bl-trace=1",
+  "erhai-buttons=1",
+  # Root volume and daemons. -apfs_shared_datavolume lets APFS find the Data volume on the
+  # same UFS disk; the four disabled jobs are the ones that spin on hardware this port does
+  # not have yet (Bluetooth, A2, identity services, location).
+  "-apfs_shared_datavolume",
+  "sheng-disable-watchdogd=1",
+  "sheng-disable-jobs=com.apple.bluetoothd,com.apple.fairplayd.A2,com.apple.identityservicesd,com.apple.locationd",
+  "native-ufs-smmu=2",
+  "erhai-usb-diag=0",
+  # Early log and scheduling. serial=3 selects the kprintf serial backend, boot-progress=2
+  # turns on the screen checkpoints build-boot-progress.py compiles in, and the armcpu flags
+  # make the CPU layer report the GIC and IPI state it actually reached.
+  "serial=3",
+  "debug=0x14e",
+  "kt_fixed_zones=240",
+  "boot-progress=2",
+  "cpus=8",
+  "sheng-smp=1",
+  "sheng-smp-gic=1",
+  "armcpu-self-ipi=1",
+  "sheng-vsync=60",
+  "sheng-vsync-fixed=1",
+  "armcpu-diagnostics=1",
+  "armcpu-spi-ipi=1",
+  "-no_slto_panic",
+  "-enable_kprintf_spam",
+  # The three erhai-wifi-* probes are deliberately absent. They are the only difference between this
+  # argument list and the one in erhai-repro-gpu.img (46f277ac), which reaches the desktop: adding them
+  # makes the same kernel stop at "RAM RECOVERY 2 - expanding verified kernel" with PRESENT frames=0.
+  # Read the rails with the probe built into the driver, not by switching it on for every boot.
+]
+
+[payload.adt]
+tool = "scripts/make-erhai-adt.py"
+# MEASURED, not copied. sheng uses 0x130000000 (4.75 GiB) because its board has
+# a contiguous low-RAM run; erhai does not. tools/window_from_memmap.py reads the
+# firmware's own memory map (MemoryMapLib.c, 72 descriptors) and shows:
+#
+#   Conv descriptors: 87.4 / 362.8 / 47.0 / 400.9 / 5.0 MiB
+#   largest single Reserved descriptor: 256.0 MiB (the Kernel window)
+#
+# DarwinBoot.c:451 tries Reserved first, then merged Conv runs (:476), and needs
+# ONE run >= WindowSize; it does AllocatePages(AllocateAddress), so a too-large
+# request is fatal and prints
+#   NO WINDOW <requested> BIG RUN <biggest> @ <start>
+# on the panel. 4.75 GiB would never allocate here.
+#
+# 0x10000000 = 256 MiB, exactly the "Kernel" reservation at 0xa8000000
+# (MemoryMapLib.c:86), which Pass 1 claims in place. The request must equal the
+# reservation: a 400 MiB request (the biggest Conv run) can never be satisfied
+# in Reserved memory and drove every boot into EFI_OUT_OF_RESOURCES.
+#
+# Two things had to line up for 256 MiB to actually fit:
+#   - Slide bias. Candidate was ALIGN(start, 2 MiB) + (Kernel.Base & 0x1FFFFF),
+#     i.e. 0xa8004000, which leaves 0x0FFFC000 of a 0x10000000 span — 16 KiB
+#     short, always. FitWindow() now retries at the unbiased 2 MiB-aligned
+#     start; that is sound because Boot() copies each segment to
+#     Address + (segment.Address - Kernel.Base), so the low-bit match is
+#     cosmetic and any 16 KiB aligned Address works.
+#   - Real free space. The window is taken from the reservation, not from the
+#     conventional heap that also holds UEFI's runtime data.
+#
+# 0xc0000000 = 3 GiB is what the shipped ADT actually says, and what
+# docs/usb-source-build.md generates. The paragraph above is the history of
+# getting the first window to fit at 256 MiB; once FitWindow() retried at the
+# unbiased start, a merged Conv run large enough for 3 GiB became allocatable,
+# and every image that reached the Home Screen was built with this value. The
+# 256 MiB request is kept here as the size that is known to fit when the larger
+# one does not: a failed AllocatePages prints NO WINDOW and stops, so the two
+# candidates are the first thing to try on a black screen.
+owned_memory_size = "0xc0000000"
+# The real SM8750 MPIDRs, read off this unit: six cores in cluster 0, two prime cores in
+# cluster 1 at 0x10000/0x10100. A reg here is an MPIDR, so Aff0 (the low byte) is the thread
+# and must be 0 - the six cluster-0 cores are 0x000..0x500, not 0..5. `make-erhai-adt.py`
+# rejects the wrong form with "Aff0 must be zero".
+#
+# Eight, matching kernel_args cpus=8. It was "0" while the secondary-core entry path, the
+# per-core stacks and the GIC redistributor were unexercised; the image that reached the Home
+# Screen published all eight and brought them up, so publishing one now would leave the other
+# seven idle in the ADT and make any kext that waits on secondaries time out.
+cpu_regs = "0,0x100,0x200,0x300,0x400,0x500,0x10000,0x10100"
+packed_data_ramdisk = true
+ipad_identity = true
+trust_cache = true
+# unique-chip-id + chip-id produce IOPlatformUUID. A process that calls
+# gethostuuid() with a zero timeout blocks forever when the seed is missing —
+# one of the known "kernel runs, nothing appears" failure modes.
+#
+# The seed is this unit's Qualcomm chip serial, read off the device:
+#   adb shell getprop ro.boot.chipecid  ->  0000045a697358b6
+# It is per-unit, so it does not belong in a repository. payload.py only reads
+# the CLI/env seed when this key is literally "required"; any other value here
+# would silently shadow the secret. The workflow supplies the secret as
+# UNIXNU_UNIQUE_CHIP_ID.
+unique_chip_id = "required"
+# 207 is what sheng writes here, and sheng is the only port that has reached an
+# iPadOS home screen. This is the ADT chip-id property, NOT the Apple chip ID:
+# 0x8011 belongs in [ipsw] chip_id, where it selects the IPSW components.
+# Mixing the two makes MobileGestalt read the wrong platform.
+#
+# Note the generator parses this with int(value, 16), so "207" becomes 0x207.
+# That mismatch exists in sheng too and its board boots, so it is copied rather
+# than "fixed": matching the working board beats matching the comment.
+chip_id = "207"
+
+[bootimg]
+# The OnePlus ABL loads init_boot's ramdisk even during fastboot boot, so the
+# payload has to ride inside the kernel field instead of the ramdisk field.
+embed_payload = true
+
+[[bootimg.dtb_node]]
+path = "/reserved-memory/splash_region"
+props = [
+  { name = "label", type = "s", value = "cont_splash_region" },
+  { name = "reg", type = "x", value = ["0x0", "0xfc800000", "0x0", "0x2b00000"] },
+]
+
+[firmware]
+config = "erhai"
+dsc = "Platforms/OnePlus/erhaiPkg/erhai.dsc"
+fd = "Build/erhaiPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
+submodules = [
+  "Common/Mu",
+  "Common/Mu_OEM_Sample",
+  "Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl",
+]
+packages = [
+  "{uefi}",
+  "{uefi}/Platforms/OnePlus",
+  "{tree}/package",
+  "{tree}/drivers/DarwinBoot",
+  "{edk2}",
+  "{uefi}/Common/Mu",
+  "{uefi}/Common/Mu_OEM_Sample",
+  "{uefi}/Silicon/Qualcomm",
+  "{uefi}/Silicon/Silicium",
+]
+
+[firmware.defines]
+DEVICE_MODEL = "erhai"
+ENABLE_SECUREBOOT = "0"
+MEMORY_PROTECTION = "TRUE"
+SHIP_MODE = "FALSE"
+BUILDID_STRING = "erhai-ipad71-bringup-20261022"
