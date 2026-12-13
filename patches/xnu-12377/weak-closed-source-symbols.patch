@@ -1,0 +1,60 @@
+diff --git a/libkern/c++/OSKext.cpp b/libkern/c++/OSKext.cpp
+index d19ca74..c10adc8 100644
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -8522,6 +8522,23 @@ OSKext::start(bool startDependenciesFlag)
+ 		result = startfunc(kmod_info, kmodStartData);
+ 	}
+ 
++/*
++ * In CRYPTO_BOOTSTRAP=prelinked builds the build script compiles prng_random.o
++ * with -UXNU_SOURCE_CORECRYPTO14, so the source-provider helpers defined by
++ * source-corecrypto14-bootstrap.patch are absent, while this translation unit
++ * still sees the macro via EXTRA_CFLAGS and keeps the two calls above.  Weak
++ * defaults resolve the link: a NULL "original" module makes the branch a no-op
++ * and the normal startfunc() path is taken, which is exactly the prelinked
++ * behaviour (the original corecrypto kext starts through OSKext itself).
++ * In source builds the strong definitions in prng_random.o take precedence.
++ */
++#if defined(XNU_SOURCE_CORECRYPTO14)
++extern "C" {
++__attribute__((weak)) kmod_info_t *source_corecrypto14_original(void) { return NULL; }
++__attribute__((weak)) kern_return_t source_corecrypto14_start_once(kmod_info_t *, void *) { return KERN_FAILURE; }
++}
++#endif
++
+ 	/* A boot collection component whose start leaves its security policy unregistered names its
+ 	 * own registration routine in _NativePrelinkEarlySecurityInit. It runs here, with dependencies
+ 	 * and constructors ready and before MAC policy lockdown. Original component code runs; no
+@@ -11210,6 +11227,31 @@ int __llvm_profile_write_buffer_internal(
+ 	const char *NamesEnd);
+ }
+ 
++/*
++ * Open-source XNU has no Apple InstrProfiling runtime: the two declarations
++ * above are satisfied by a closed-source library in Apple builds.  Provide
++ * weak no-op definitions so the static kernel link resolves.  PGO collection
++ * is unusable in this build (no kext carries __llvm_prf_* sections), and the
++ * callers already bail out at the missing-section check before these run.
++ */
++extern "C" {
++__attribute__((weak)) uint64_t
++__llvm_profile_get_size_for_buffer_internal(
++	const char *, const char *, const char *, const char *,
++	const char *, const char *, const char *, const char *,
++	const char *, const char *, const char *, const char *)
++{
++	return 0;
++}
++__attribute__((weak)) int
++__llvm_profile_write_buffer_internal(
++	char *, const char *, const char *, const char *, const char *,
++	const char *, const char *, const char *, const char *)
++{
++	return 0;
++}
++}
++
+ static
+ void
+ OSKextPgoMetadataPut(char *pBuffer,

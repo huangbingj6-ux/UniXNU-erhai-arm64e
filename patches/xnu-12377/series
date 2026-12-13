@@ -14,3 +14,11 @@ ptrauth-null-auth-3arg.patch
 # is not in the archive set used by `unixnu build kernel`. Provide a weak stub
 # that reports "no addon" so the link resolves; the real reader can override it.
 stub-gpu-addon-probe.patch
+
+# run 49048374369: 4 undefined symbols in OSKext.cpo.
+# - __llvm_profile_{get_size_for_buffer,write_buffer}_internal: extern decls of Apple's
+#   closed-source InstrProfiling runtime, absent from open-source builds -> weak no-op defaults.
+# - source_corecrypto14_{original,start_once}: refs kept in OSKext.cpp while prelinked mode
+#   -U's their definitions in prng_random.o -> weak defaults make the branch a no-op,
+#   taking the normal startfunc path (which is exactly the prelinked behaviour).
+weak-closed-source-symbols.patch
