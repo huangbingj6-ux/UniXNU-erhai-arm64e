@@ -1,0 +1,15 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -8196,4 +8196,10 @@
+-extern int native_ram_block_gpu_addon(const uint8_t **, uint64_t *) __attribute__((weak_import));
++__attribute__((weak)) int
++native_ram_block_gpu_addon(const uint8_t **data, uint64_t *bytes)
++{
++    if (data) *data = 0;
++    if (bytes) *bytes = 0;
++    return 0;
++}
+ #include <libkern/zlib.h>
+ /* zlib's state, from kalloc with its size in front (the default allocator of the kernel's zlib is not meant for this). */
+ static voidpf

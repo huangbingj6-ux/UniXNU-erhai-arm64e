@@ -1,39 +1,36 @@
-# erhai (OnePlus Pad 2 Pro OPD2413) — arm64e / iPadOS 27.0.1 (24A446) config.
-# Derived from UniXNU-sheng configs/sheng_ipados27_defconfig, adapted to SM8750.
-# DRAFT: not built, not booted. PAC hardware verified Go on this unit 2026-12-12.
+# erhai (OnePlus Pad 2 Pro OPD2413) - arm64e / iPadOS 27.0.1 (24A446) config.
+# Stage 2 kernel Go/No-Go: build a real arm64e XNU kernel with the A830 GPU
+# driver force-loaded. Derived from arch arm64e common.config + os ipados27.
+# PAC hardware verified Go on this unit 2026-12-12.
 
 CONFIG_XNU_BUILD_ARCHIVES=y
-CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
+# prelinked (matches the 24A446 OS profile and the proven erhai baseline):
+# the prelink carries com.apple.kec.corecrypto, so the source-provider STARTUP
+# entry in prng_random.o is compiled out (-UXNU_SOURCE_CORECRYPTO14). This both
+# removes the source_corecrypto14_bootstrap link reference and avoids the double
+# PRNG registration that assert(!prng_ready) tripped on the earlier source run.
+CONFIG_XNU_CRYPTO_BOOTSTRAP="prelinked"
 CONFIG_XNU_DT_PANIC_REGION=y
 CONFIG_XNU_ARMVIRT_PLATFORM=n
 
 # arm64e: XNU built with pointer authentication; chained fixups for the
 # arm64e userland / kernel collection (signatures generated on-device by
-# dyld/XNU per unixnu.com/zh/porting/arm64e — PAC algorithm need not match Apple).
+# dyld/XNU per unixnu.com/zh/porting/arm64e - PAC algorithm need not match Apple).
 CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
 
-# Source-storage tables on userdata; owner-verified UFS windows authorize root.
-CONFIG_XNU_SOURCE_STORAGE_TABLES="userdata"
-CONFIG_XNU_SOURCE_STORAGE=y
-CONFIG_XNU_OWNER_ROOT_AUDIT=y
-CONFIG_XNU_OWNER_ROOT_TRUST=y
-
-# Native RAM block / cryptex root for iPadOS 27 userland.
-CONFIG_XNU_NATIVE_RAM_BLOCK=y
-CONFIG_XNU_OWNER_CACHE_MOUNT=y
-CONFIG_XNU_OWNER_CACHE_STARTUP=y
-CONFIG_XNU_OWNER_BOOT_MANIFEST=y
-CONFIG_XNU_OWNER_DATA_MOUNT=y
-CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
-# TODO: fill from the actual Data seed generated for the iPadOS 27 IPSW.
-CONFIG_XNU_OWNER_DATA_VOLUME_UUID="00000000-0000-0000-0000-000000000000"
-
-# Adreno 830 native GPU + legacy display, both already brought up on this
-# board for iPadOS 17 by UniXNU-erhai.
-CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
+# Adreno 830 native GPU, brought up as a registered local component (see
+# UniXNU/components.toml). Its build recipe emits build/adreno830/libAdreno830.a;
+# force-load it so the staged AGXAccelerator class initializer survives linking.
 CONFIG_XNU_NATIVE_ADRENO=y
-
-# Adreno830 is a registered local component (see UniXNU/components.toml). Its
-# build recipe emits build/adreno830/libAdreno830.a; force-load it so the
-# staged AGXAccelerator class initializer survives kernel linking.
 CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/adreno830/libAdreno830.a"
+
+# Deliberately NOT enabled (run 49009403246: 8 undefined symbols):
+# The XNU 12377 patch chain emits references for owner/storage/display paths,
+# but their implementations live in erhai's baseline USB-desktop archives
+# (libErhaiUsbArmCpu.a / LegacyDisplay / ram-block / verified-root). The arm64e
+# prelink chain used by `unixnu build kernel` does not build/link those, so the
+# references are undefined. Defer them to the USB-desktop archive chain.
+#   CONFIG_XNU_SOURCE_STORAGE_TABLES / CONFIG_XNU_SOURCE_STORAGE
+#   CONFIG_XNU_OWNER_ROOT_AUDIT / CONFIG_XNU_OWNER_ROOT_TRUST
+#   CONFIG_XNU_NATIVE_RAM_BLOCK / CONFIG_XNU_OWNER_*_MOUNT / BOOT_MANIFEST
+#   CONFIG_XNU_NATIVE_LEGACY_DISPLAY

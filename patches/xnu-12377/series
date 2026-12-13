@@ -7,3 +7,10 @@
 # clang accepts only 1-3 arguments. Downgrade to the portable 3-argument form
 # so libfirehose_kernel and the kernel bootstrap compile on Linux.
 ptrauth-null-auth-3arg.patch
+
+# The arm64e patch chain (zzy-native-gpu-addon-mount.patch) unconditionally
+# references native_ram_block_gpu_addon as weak_import. The static kernel link
+# refuses undefined weak references, and its implementation (GpuAddonReader.o)
+# is not in the archive set used by `unixnu build kernel`. Provide a weak stub
+# that reports "no addon" so the link resolves; the real reader can override it.
+stub-gpu-addon-probe.patch
