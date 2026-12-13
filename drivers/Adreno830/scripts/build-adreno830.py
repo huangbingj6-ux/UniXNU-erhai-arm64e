@@ -274,12 +274,19 @@ def stage_accelerator(tree, source, out, record, extra):
 def include_shim(tree, out):
     """drivers/Adreno830 is a symbolic link in the tree, and clang resolves "../X" in a quoted include against the real
     directory, not the tree. A real directory under the output, on the include path, makes both spellings of the
-    accelerator ABI header ("../NativeMetal/..." and "../AdrenoMetal/...") resolve to the tree's AdrenoMetal."""
+    accelerator ABI header ("../NativeMetal/..." and "../AdrenoMetal/...") resolve to a directory holding the header.
+
+    The header is vendored locally at <device>/drivers/AdrenoMetal/OriginalAcceleratorABI.h so Adreno830 stays a
+    self-contained local component: AdrenoMetal is an sheng/Adreno740 (iOS17) component that is not selected for this
+    ipados-27 board, and fetching it only to satisfy one quoted include would pull in an incompatible driver. Prefer the
+    vendored copy next to SOURCE; fall back to a fetched tree component for upstream-parity builds."""
     shim = out / 'include/shim'
     shim.mkdir(parents=True, exist_ok=True)
-    metal = tree / 'drivers/AdrenoMetal'
+    vendored = SOURCE.parent / 'AdrenoMetal'
+    fetched = tree / 'drivers/AdrenoMetal'
+    metal = vendored if (vendored / 'OriginalAcceleratorABI.h').is_file() else fetched
     if not (metal / 'OriginalAcceleratorABI.h').is_file():
-        fail(f'{metal}/OriginalAcceleratorABI.h missing; select AdrenoMetal in the board components')
+        fail(f'OriginalAcceleratorABI.h missing in {vendored} and {fetched}; the accelerator base ABI header is required')
     for name in ('NativeMetal', 'AdrenoMetal'):
         link = out / 'include' / name
         if link.is_symlink() or link.exists():
