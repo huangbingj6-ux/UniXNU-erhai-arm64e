@@ -142,10 +142,20 @@ def command(record, source, obj, extra):
             i += 1
         elif value == '-Xclang' and i + 1 < len(arguments) and arguments[i + 1].startswith('-W'):
             i += 1
+        elif value.startswith('-mios-version-min=') or value.startswith('-miphoneos-version-min='):
+            # XNU's compile record was produced under the selected OS profile and carries
+            # -mios-version-min=27.0, but this component is qualified at the base iOS 17 ABI
+            # (audit() requires LC_BUILD_VERSION (2, 0x110000)) and replays the record's
+            # --target=arm64e-apple-ios17.0.0. Keeping both made clang-24 error with
+            # -Werror,-Woverriding-option. Drop the profile version-min so the record's
+            # target (17.0) governs, matching audit(). -Wno-overriding-option is the belt
+            # for any remaining --target/version-min ordering in profile variants.
+            i += 1
+            continue
         elif not value.startswith('-W') and value not in ('-MD', '-MP', '-MMD'):
             result.append(value)
         i += 1
-    return result + extra
+    return result + extra + ['-Wno-overriding-option']
 
 
 def compile_one(job):
