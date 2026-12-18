@@ -48,7 +48,11 @@ GEN8 = ['Adreno830Status.cpp', 'Adreno830Start.cpp', 'A830Smmu.cpp', 'A830GmuFir
 # Power-up (M0/M1), RPMh, SCM, SMEM/fuses (M1), AOSS QMP (M3, M13 ACD), LLCC (M11) and tsens (M11 thermal).
 PLATFORM = ['platform/sm8750/Sm8750GpuPower.c', 'platform/sm8750/Sm8750Rpmh.c', 'platform/sm8750/Sm8750Scm.c',
             'platform/sm8750/Sm8750SocInfo.c', 'platform/sm8750/Sm8750AossQmp.c', 'platform/sm8750/Sm8750Llcc.c',
-            'platform/sm8750/Sm8750Tsens.c']
+            'platform/sm8750/Sm8750Tsens.c',
+            # Adreno830Start.cpp's Wi-Fi cold-start path calls these; without their
+            # definitions the kernel link fails with undefined ErhaiWifi/ErhaiPcie symbols.
+            'platform/sm8750/ErhaiWifiMmio.cpp', 'platform/sm8750/ErhaiWifi.cpp',
+            'platform/sm8750/ErhaiPcie.cpp']
 # Never in the kernel archive: host-only test support. The A7xx/sheng files the architecture retired (NativeAdrenoCpInit,
 # NativeAdrenoIrq, NativeAdrenoGpu, NativeAdrenoGmuPlatform/GmuConfig, the three *Service personalities) are deleted; one
 # that came back would be an unclassified NativeAdreno source, and their symbols stay FORBIDDEN below.
