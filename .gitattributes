@@ -15,6 +15,7 @@ unixnu text eol=lf
 
 *.png binary
 *.img binary
+*.dtb binary
 *.macho binary
 *.o binary
 *.a binary
