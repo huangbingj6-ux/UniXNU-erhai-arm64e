@@ -52,7 +52,8 @@ PLATFORM = ['platform/sm8750/Sm8750GpuPower.c', 'platform/sm8750/Sm8750Rpmh.c', 
             # Adreno830Start.cpp's Wi-Fi cold-start path calls these; without their
             # definitions the kernel link fails with undefined ErhaiWifi/ErhaiPcie symbols.
             'platform/sm8750/ErhaiWifiMmio.cpp', 'platform/sm8750/ErhaiWifi.cpp',
-            'platform/sm8750/ErhaiPcie.cpp']
+            'platform/sm8750/ErhaiPcie.cpp', 'platform/sm8750/ErhaiPcieGcc.cpp',
+            'platform/sm8750/ErhaiQmpV7.cpp']
 # Never in the kernel archive: host-only test support. The A7xx/sheng files the architecture retired (NativeAdrenoCpInit,
 # NativeAdrenoIrq, NativeAdrenoGpu, NativeAdrenoGmuPlatform/GmuConfig, the three *Service personalities) are deleted; one
 # that came back would be an unclassified NativeAdreno source, and their symbols stay FORBIDDEN below.
