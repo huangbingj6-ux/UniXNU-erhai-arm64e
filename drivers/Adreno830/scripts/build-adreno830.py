@@ -281,6 +281,13 @@ def stage_accelerator(tree, source, out, record, extra):
     raw = _b64.b64decode(''.join(b64.read_text().split()))
     if len(raw) != 218613 or raw[:4] != bytes.fromhex('cffaedfe'):
         fail(f'prebuilt accelerator object is corrupt ({len(raw)} bytes, magic {raw[:4].hex()})')
+    # Apple ld rounds GNU-format archive member sizes up to an 8-byte boundary when
+    # linking llvm-ar output produced on Linux. The audited object is 218613 bytes
+    # (mod 8 = 5), so ld reports it as 218616 and rejects it as "not mach-o". Zero-pad
+    # the tail to that boundary: every load command and section ends by 202309, so
+    # trailing bytes are inert, and the stored size then matches what ld computes.
+    if len(raw) % 8:
+        raw += b'\x00' * (8 - len(raw) % 8)
     late.write_bytes(raw)
     print(f'  staged accelerator from {b64} ({len(raw)} bytes, magic {raw[:4].hex()})', flush=True)
     return [late, bound], {name: hex(address) for name, address in bindings.items()}, plan_path
@@ -400,11 +407,15 @@ def main():
     subprocess.run([*ar, 'x', str(archive)], cwd=verify_dir, check=True)
     macho_magics = (bytes.fromhex('cffaedfe'), bytes.fromhex('feedfacf'), bytes.fromhex('cafebabe'))
     bad_members = []
+    source_sizes = {obj.name: obj.stat().st_size for obj in objects}
     for member in verify_dir.iterdir():
         if member.is_file():
             head = member.read_bytes()[:4]
-            if head not in macho_magics:
-                bad_members.append(f'{member.name} ({member.stat().st_size} bytes, magic {head.hex()})')
+            size = member.stat().st_size
+            # A text filter (CRLF) or a size mismatch that llvm-ar still accepts must
+            # fail here, not at the kernel link where ld reports a misleading length.
+            if head not in macho_magics or size != source_sizes.get(member.name, size):
+                bad_members.append(f'{member.name} ({size} bytes, expected {source_sizes.get(member.name)}, magic {head.hex()})')
     if bad_members:
         fail('non-Mach-O archive members: ' + ', '.join(sorted(bad_members)))
     shutil.rmtree(verify_dir, ignore_errors=True)
