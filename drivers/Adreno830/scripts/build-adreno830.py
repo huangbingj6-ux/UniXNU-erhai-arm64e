@@ -287,9 +287,14 @@ def stage_accelerator(tree, source, out, record, extra):
         shutil.copy2(prebuilt, late)
         reused = True
         print(f'  NativeAdrenoAccelerator.late.o from {prebuilt} (llvm-objcopy cannot globalize Mach-O)')
-    macho = import_macho(tree)
-    if not reused and text_section(macho, obj) != text_section(macho, late):
-        fail('staging the accelerator changed its instructions')
+    if not reused:
+        # The instruction-equality check only applies when objcopy produced 'late' from this
+        # build's 'obj'. With the baseline/prebuilt fallback there is no freshly staged object
+        # to compare against, and native_prelink (needed only to parse Mach-O here) may not be on
+        # PYTHONPATH in the component build. Avoid importing it when the check is not performed.
+        macho = import_macho(tree)
+        if text_section(macho, obj) != text_section(macho, late):
+            fail('staging the accelerator changed its instructions')
     return [late, bound], {name: hex(address) for name, address in bindings.items()}, plan_path
 
 
