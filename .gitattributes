@@ -1,6 +1,8 @@
-# The macOS runner executes ./unixnu directly, and the patch file must apply
-# byte for byte.  Keep everything text as LF regardless of the host OS.
-* text=auto eol=lf
+# NEVER auto-detect text on unknown files: a prebuilt Mach-O object
+# (baseline/prebuilt/*.late.o) contains 0x0A bytes and was silently CRLF-converted
+# on checkout (+3 bytes), making the linker reject it as "not mach-o".
+# Text file types are normalized to LF by the explicit rules below.
+* -text
 
 *.patch text eol=lf
 unixnu text eol=lf
