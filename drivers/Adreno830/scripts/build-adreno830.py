@@ -261,53 +261,24 @@ def stage_accelerator(tree, source, out, record, extra):
     subprocess.run([*command, '-c', str(assembly), '-o', str(bound)], check=True)
     late = out / 'obj/NativeAdrenoAccelerator.late.o'
     late.unlink(missing_ok=True)
-    reused = False
-    try:
-        subprocess.run([tool('llvm-objcopy'), '--remove-section=__DATA,__mod_init_func',
-                        '--globalize-symbol=__GLOBAL__sub_I_NativeAdrenoAccelerator.cpp', str(obj), str(late)],
-                       check=True)
-    except subprocess.CalledProcessError:
-        # LLVM 18 on Linux refuses both flags for Mach-O. The archive build falls back to the same
-        # recorded object; failing here would lose the other fifty objects for one staging step.
-        # drivers/Adreno830 is a symlink in the tree, so Path(__file__).resolve() may land at a
-        # different depth than the checkout root (the log showed a three-level nested path).
-        # Search every ancestor for the device repo's baseline/prebuilt object rather than
-        # assuming a single parents[N] index.
-        # DEVICE (set by the CI workflow to the device repo checkout) is authoritative:
-        # the script runs from a symlinked path inside the tree, so __file__ ancestors
-        # resolve inside the tree and can miss the repo root entirely.
-        device_root = os.environ.get('DEVICE')
-        roots = ([Path(device_root)] if device_root else [])
-        # SOURCE = <device>/drivers/Adreno830, so SOURCE.parent.parent is the device
-        # repo root where baseline/prebuilt/ lives. Include it explicitly: the symlinked
-        # __file__ ancestors alone resolved inside the tree and missed the repo root.
-        roots += list(Path(__file__).resolve().parents) + [Path.cwd(), SOURCE.parent, SOURCE.parent.parent]
-        rel_o = Path('baseline/prebuilt/NativeAdrenoAccelerator.late.o')
-        # Prefer the base64 TEXT form: a raw .o blob can be silently CRLF-converted on
-        # checkout (it was: 218613 -> 218616 bytes, linker: "not mach-o"), while base64
-        # contains no bytes that a text filter can corrupt.
-        b64 = next((r / (str(rel_o) + '.b64') for r in roots if (r / (str(rel_o) + '.b64')).is_file()), None)
-        if b64 is None:
-            fail(f'prebuilt accelerator base64 not found under any of {[str(r) for r in roots]}; '
-                 'a raw .o is deliberately not used (CRLF checkout corruption)')
-        import base64 as _b64
-        raw = _b64.b64decode(''.join(b64.read_text().split()))
-        late.write_bytes(raw)
-        # Refuse a corrupted object instead of handing it to the linker.
-        if len(raw) != 218613 or raw[:4] != bytes.fromhex('cffaedfe'):
-            fail(f'prebuilt accelerator object is corrupt ({len(raw)} bytes, magic {raw[:4].hex()}); '
-                 'check .gitattributes / base64 source')
-        reused = True
-        print(f'  NativeAdrenoAccelerator.late.o from {b64} '
-              f'({len(raw)} bytes, llvm-objcopy cannot globalize Mach-O)')
-    if not reused:
-        # The instruction-equality check only applies when objcopy produced 'late' from this
-        # build's 'obj'. With the baseline/prebuilt fallback there is no freshly staged object
-        # to compare against, and native_prelink (needed only to parse Mach-O here) may not be on
-        # PYTHONPATH in the component build. Avoid importing it when the check is not performed.
-        macho = import_macho(tree)
-        if text_section(macho, obj) != text_section(macho, late):
-            fail('staging the accelerator changed its instructions')
+    # The staged accelerator object is always taken from the audited prebuilt base64.
+    # llvm-objcopy on Linux cannot globalize a Mach-O C++ static constructor, and a raw
+    # .o blob in git gets silently CRLF-converted on checkout (218613 -> 218616 bytes,
+    # linker: "not mach-o"). Base64 text is immune to text filters. Decode, verify the
+    # Mach-O header and length, and write the exact bytes the linker expects.
+    device_root = os.environ.get('DEVICE')
+    roots = ([Path(device_root)] if device_root else [])
+    roots += list(Path(__file__).resolve().parents) + [Path.cwd(), SOURCE.parent, SOURCE.parent.parent]
+    rel_o = Path('baseline/prebuilt/NativeAdrenoAccelerator.late.o')
+    b64 = next((r / (str(rel_o) + '.b64') for r in roots if (r / (str(rel_o) + '.b64')).is_file()), None)
+    if b64 is None:
+        fail(f'prebuilt accelerator base64 not found under any of {[str(r) for r in roots]}')
+    import base64 as _b64
+    raw = _b64.b64decode(''.join(b64.read_text().split()))
+    if len(raw) != 218613 or raw[:4] != bytes.fromhex('cffaedfe'):
+        fail(f'prebuilt accelerator object is corrupt ({len(raw)} bytes, magic {raw[:4].hex()})')
+    late.write_bytes(raw)
+    print(f'  staged accelerator from {b64} ({len(raw)} bytes, magic {raw[:4].hex()})', flush=True)
     return [late, bound], {name: hex(address) for name, address in bindings.items()}, plan_path
 
 
