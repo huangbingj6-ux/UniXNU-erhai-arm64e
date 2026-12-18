@@ -269,12 +269,19 @@ def stage_accelerator(tree, source, out, record, extra):
     except subprocess.CalledProcessError:
         # LLVM 18 on Linux refuses both flags for Mach-O. The archive build falls back to the same
         # recorded object; failing here would lose the other fifty objects for one staging step.
-        prebuilt = Path(__file__).resolve().parents[3] / 'baseline/prebuilt/NativeAdrenoAccelerator.late.o'
-        if not prebuilt.is_file():
+        # drivers/Adreno830 is a symlink in the tree, so Path(__file__).resolve() may land at a
+        # different depth than the checkout root (the log showed a three-level nested path).
+        # Search every ancestor for the device repo's baseline/prebuilt object rather than
+        # assuming a single parents[N] index.
+        rel = Path('baseline/prebuilt/NativeAdrenoAccelerator.late.o')
+        candidates = [parent / rel for parent in Path(__file__).resolve().parents]
+        candidates += [Path.cwd() / rel, SOURCE.parent / rel]
+        prebuilt = next((p for p in candidates if p.is_file()), None)
+        if prebuilt is None:
             raise
         shutil.copy2(prebuilt, late)
         reused = True
-        print('  NativeAdrenoAccelerator.late.o from baseline/prebuilt (llvm-objcopy cannot globalize Mach-O)')
+        print(f'  NativeAdrenoAccelerator.late.o from {prebuilt} (llvm-objcopy cannot globalize Mach-O)')
     macho = import_macho(tree)
     if not reused and text_section(macho, obj) != text_section(macho, late):
         fail('staging the accelerator changed its instructions')
