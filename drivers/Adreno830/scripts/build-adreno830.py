@@ -273,20 +273,35 @@ def stage_accelerator(tree, source, out, record, extra):
         # different depth than the checkout root (the log showed a three-level nested path).
         # Search every ancestor for the device repo's baseline/prebuilt object rather than
         # assuming a single parents[N] index.
-        rel = Path('baseline/prebuilt/NativeAdrenoAccelerator.late.o')
         # DEVICE (set by the CI workflow to the device repo checkout) is authoritative:
         # the script runs from a symlinked path inside the tree, so __file__ ancestors
         # resolve inside the tree and can miss the repo root entirely.
         device_root = os.environ.get('DEVICE')
-        candidates = ([Path(device_root) / rel] if device_root else [])
-        candidates += [parent / rel for parent in Path(__file__).resolve().parents]
-        candidates += [Path.cwd() / rel, SOURCE.parent / rel]
-        prebuilt = next((p for p in candidates if p.is_file()), None)
-        if prebuilt is None:
-            raise
-        shutil.copy2(prebuilt, late)
+        roots = ([Path(device_root)] if device_root else [])
+        roots += list(Path(__file__).resolve().parents) + [Path.cwd(), SOURCE.parent]
+        rel_o = Path('baseline/prebuilt/NativeAdrenoAccelerator.late.o')
+        # Prefer the base64 TEXT form: a raw .o blob can be silently CRLF-converted on
+        # checkout (it was: 218613 -> 218616 bytes, linker: "not mach-o"), while base64
+        # contains no bytes that a text filter can corrupt.
+        b64 = next((r / (str(rel_o) + '.b64') for r in roots if (r / (str(rel_o) + '.b64')).is_file()), None)
+        raw = None
+        if b64 is not None:
+            import base64 as _b64
+            raw = _b64.b64decode(''.join(b64.read_text().split()))
+            late.write_bytes(raw)
+        else:
+            prebuilt = next((r / rel_o for r in roots if (r / rel_o).is_file()), None)
+            if prebuilt is None:
+                raise
+            shutil.copy2(prebuilt, late)
+            raw = late.read_bytes()
+        # Refuse a corrupted object instead of handing it to the linker.
+        if len(raw) != 218613 or raw[:4] != bytes.fromhex('cffaedfe'):
+            fail(f'prebuilt accelerator object is corrupt ({len(raw)} bytes, magic {raw[:4].hex()}); '
+                 'check .gitattributes / base64 source')
         reused = True
-        print(f'  NativeAdrenoAccelerator.late.o from {prebuilt} (llvm-objcopy cannot globalize Mach-O)')
+        print(f'  NativeAdrenoAccelerator.late.o from {"base64" if b64 else prebuilt} '
+              f'({len(raw)} bytes, llvm-objcopy cannot globalize Mach-O)')
     if not reused:
         # The instruction-equality check only applies when objcopy produced 'late' from this
         # build's 'obj'. With the baseline/prebuilt fallback there is no freshly staged object
