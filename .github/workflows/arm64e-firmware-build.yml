@@ -126,6 +126,16 @@ jobs:
           test -f "$UEFI/Resources/Configs/erhai.toml"
           test -f "$UEFI/Platforms/OnePlus/erhaiPkg/erhai.dsc"
 
+      - name: Stage the pinned stock raw file for the firmware FDF
+        run: |
+          set -euo pipefail
+          # RAW.inc references Binaries/erhai/RawFiles/SecParti.cfg unconditionally.
+          # USE_CUSTOM_DISPLAY_DRIVER=0 in erhai.dsk skips all 89 panel XML files,
+          # so this single upstream-published file satisfies the FDF.
+          mkdir -p "$UEFI/Binaries/erhai/RawFiles"
+          cp erhai-port/firmware/vendor/erhai/SecParti.cfg "$UEFI/Binaries/erhai/RawFiles/SecParti.cfg"
+          echo '6970a330bd67203e7d6c05046ad5bf2f2f5e15cb239bfbbe0f33a556339d1c5e  '"$UEFI/Binaries/erhai/RawFiles/SecParti.cfg" | sha256sum -c -
+
       - name: Add the DarwinBoot driver to this checkout's component graph
         run: |
           set -euo pipefail
