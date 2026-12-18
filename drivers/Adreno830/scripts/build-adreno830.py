@@ -411,7 +411,8 @@ def main():
     drivers, platform, notes = classify(source, args.extra)
     kit_sources = [kits['AdrenoPM4'] / 'AdrenoPM4.c'] + sorted(kits['ArmSmmu4K'].glob('ArmSmmu4K*.c'))
     jobs = [(cxx_record, path, out / 'obj' / (path.stem + '.o'), extra) for path in drivers]
-    jobs += [(c_record, path, out / 'obj' / (path.stem + '.platform.o'), extra) for path in platform]
+    jobs += [(cxx_record if path.suffix == '.cpp' else c_record, path,
+              out / 'obj' / (path.stem + '.platform.o'), extra) for path in platform]
     jobs += [(c_record, path, out / 'obj' / (path.stem + '.kit.o'), extra) for path in kit_sources]
     with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as pool:
         objects = list(pool.map(compile_one, jobs))
