@@ -274,7 +274,12 @@ def stage_accelerator(tree, source, out, record, extra):
         # Search every ancestor for the device repo's baseline/prebuilt object rather than
         # assuming a single parents[N] index.
         rel = Path('baseline/prebuilt/NativeAdrenoAccelerator.late.o')
-        candidates = [parent / rel for parent in Path(__file__).resolve().parents]
+        # DEVICE (set by the CI workflow to the device repo checkout) is authoritative:
+        # the script runs from a symlinked path inside the tree, so __file__ ancestors
+        # resolve inside the tree and can miss the repo root entirely.
+        device_root = os.environ.get('DEVICE')
+        candidates = ([Path(device_root) / rel] if device_root else [])
+        candidates += [parent / rel for parent in Path(__file__).resolve().parents]
         candidates += [Path.cwd() / rel, SOURCE.parent / rel]
         prebuilt = next((p for p in candidates if p.is_file()), None)
         if prebuilt is None:
