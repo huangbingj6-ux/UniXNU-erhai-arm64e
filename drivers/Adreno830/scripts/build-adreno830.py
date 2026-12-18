@@ -287,23 +287,18 @@ def stage_accelerator(tree, source, out, record, extra):
         # checkout (it was: 218613 -> 218616 bytes, linker: "not mach-o"), while base64
         # contains no bytes that a text filter can corrupt.
         b64 = next((r / (str(rel_o) + '.b64') for r in roots if (r / (str(rel_o) + '.b64')).is_file()), None)
-        raw = None
-        if b64 is not None:
-            import base64 as _b64
-            raw = _b64.b64decode(''.join(b64.read_text().split()))
-            late.write_bytes(raw)
-        else:
-            prebuilt = next((r / rel_o for r in roots if (r / rel_o).is_file()), None)
-            if prebuilt is None:
-                raise
-            shutil.copy2(prebuilt, late)
-            raw = late.read_bytes()
+        if b64 is None:
+            fail(f'prebuilt accelerator base64 not found under any of {[str(r) for r in roots]}; '
+                 'a raw .o is deliberately not used (CRLF checkout corruption)')
+        import base64 as _b64
+        raw = _b64.b64decode(''.join(b64.read_text().split()))
+        late.write_bytes(raw)
         # Refuse a corrupted object instead of handing it to the linker.
         if len(raw) != 218613 or raw[:4] != bytes.fromhex('cffaedfe'):
             fail(f'prebuilt accelerator object is corrupt ({len(raw)} bytes, magic {raw[:4].hex()}); '
                  'check .gitattributes / base64 source')
         reused = True
-        print(f'  NativeAdrenoAccelerator.late.o from {"base64" if b64 else prebuilt} '
+        print(f'  NativeAdrenoAccelerator.late.o from {b64} '
               f'({len(raw)} bytes, llvm-objcopy cannot globalize Mach-O)')
     if not reused:
         # The instruction-equality check only applies when objcopy produced 'late' from this
