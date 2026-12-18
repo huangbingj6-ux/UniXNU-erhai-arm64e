@@ -126,6 +126,24 @@ jobs:
           test -f "$UEFI/Resources/Configs/erhai.toml"
           test -f "$UEFI/Platforms/OnePlus/erhaiPkg/erhai.dsc"
 
+      - name: Add the DarwinBoot driver to this checkout's component graph
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('UniXNU-erhai-arm64e/board.toml')
+          text = p.read_text()
+          if '[components]' in text:
+              raise SystemExit('board.toml already has [components]; inspect before overriding')
+          # board.toml is the last profile layer: [components] include replaces the
+          # arch profile's list, so restate it and append DarwinBoot. The firmware
+          # PACKAGES_PATH needs tree/drivers/DarwinBoot to exist.
+          text += ('\n[components]\n'
+                   'include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot"]\n')
+          p.write_text(text)
+          print('DarwinBoot added to the firmware checkout component graph')
+          PY
+
       - name: Board preflight + defconfig
         working-directory: ${{ github.workspace }}/UniXNU
         run: |
