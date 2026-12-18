@@ -263,6 +263,15 @@ def stage_accelerator(tree, source, out, record, extra):
     if sdk:
         command += ['-isysroot', sdk]
     subprocess.run([*command, '-c', str(assembly), '-o', str(bound)], check=True)
+    # The bindings are assembled with a bare -target arm64-apple-ios17.0, so clang
+    # emits cpusubtype 0 (plain arm64). Every other member of this archive is arm64e
+    # (0x80000002); Apple ld rejects a mismatched member as "not mach-o". Stamp the
+    # same arm64e subtype onto this object's Mach-O header (offset 8).
+    bound_bytes = bytearray(bound.read_bytes())
+    if bound_bytes[:4] != bytes.fromhex('cffaedfe'):
+        fail('original-bindings.o is not a Mach-O object')
+    struct.pack_into('<I', bound_bytes, 8, 0x80000002)
+    bound.write_bytes(bound_bytes)
     late = out / 'obj/NativeAdrenoAccelerator.late.o'
     late.unlink(missing_ok=True)
     # The staged accelerator object is always taken from the audited prebuilt base64.
