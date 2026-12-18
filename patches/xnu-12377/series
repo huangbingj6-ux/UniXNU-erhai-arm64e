@@ -22,3 +22,9 @@ stub-gpu-addon-probe.patch
 #   -U's their definitions in prng_random.o -> weak defaults make the branch a no-op,
 #   taking the normal startfunc path (which is exactly the prelinked behaviour).
 weak-closed-source-symbols.patch
+
+# run 50240507262: the weak corecrypto defs added by weak-closed-source-symbols.patch
+# landed INSIDE OSKext::start() (C++ forbids a nested function definition) ->
+# OSKext.cpp:8536:8: error: expected unqualified-id in the final DEVELOPMENT make.
+# Move those weak defaults to file scope, next to the PGO stubs.
+fix-oskext-weak-scope.patch
