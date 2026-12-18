@@ -156,7 +156,8 @@ jobs:
             UniXNU/out/erhai/kernel/**
             UniXNU/out/erhai/logs/**
             UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/logs/**
-            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/build/adreno830/obj/NativeAdrenoAccelerator.late.o
-            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/build/adreno830/build-report.json
+            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/tree/build/adreno830/obj/NativeAdrenoAccelerator.late.o
+            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/tree/build/adreno830/libAdreno830.a
+            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/tree/build/adreno830/build-report.json
           if-no-files-found: warn
           retention-days: 14
