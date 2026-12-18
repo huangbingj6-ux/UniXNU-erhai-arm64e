@@ -278,7 +278,10 @@ def stage_accelerator(tree, source, out, record, extra):
         # resolve inside the tree and can miss the repo root entirely.
         device_root = os.environ.get('DEVICE')
         roots = ([Path(device_root)] if device_root else [])
-        roots += list(Path(__file__).resolve().parents) + [Path.cwd(), SOURCE.parent]
+        # SOURCE = <device>/drivers/Adreno830, so SOURCE.parent.parent is the device
+        # repo root where baseline/prebuilt/ lives. Include it explicitly: the symlinked
+        # __file__ ancestors alone resolved inside the tree and missed the repo root.
+        roots += list(Path(__file__).resolve().parents) + [Path.cwd(), SOURCE.parent, SOURCE.parent.parent]
         rel_o = Path('baseline/prebuilt/NativeAdrenoAccelerator.late.o')
         # Prefer the base64 TEXT form: a raw .o blob can be silently CRLF-converted on
         # checkout (it was: 218613 -> 218616 bytes, linker: "not mach-o"), while base64
