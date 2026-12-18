@@ -254,7 +254,11 @@ def stage_accelerator(tree, source, out, record, extra):
     except (FileNotFoundError, subprocess.CalledProcessError):
         sdk = None   # Linux: the bindings are pure .set aliases and need no SDK
     bound = out / 'obj/original-bindings.o'
-    assembler = ['xcrun', 'clang'] if sdk else [shutil.which('clang') or 'clang']
+    # Use the SAME clang that compiled the other objects (from the XNU compile record):
+    # a bare system `clang` on Linux emits ELF for -target arm64-apple-ios, producing a
+    # 488-byte non-Mach-O original-bindings.o that the linker rejects.
+    compiler = record['arguments'][0] if record.get('arguments') else tool('clang')
+    assembler = ['xcrun', 'clang'] if sdk else [compiler]
     command = [*assembler, '-target', 'arm64-apple-ios17.0']
     if sdk:
         command += ['-isysroot', sdk]
@@ -386,26 +390,23 @@ def main():
     archive.unlink(missing_ok=True)   # a member of a source dropped from the lists must not survive (-force_load links all)
     ar = ['llvm-ar'] if shutil.which('llvm-ar') else ['xcrun', 'ar']
     subprocess.run([*ar, 'rcs', str(archive), *map(str, objects)], check=True)
-    # Final guard: extract the staged accelerator member back out and verify it is the
-    # exact verified Mach-O bytes. Some toolchains rewrite archive members; if the member
-    # is corrupt, rebuild the archive from the verified bytes one more time.
+    # Final guard: extract every archive member and verify it is a Mach-O object. On Linux
+    # a wrong clang or a text-filtered blob can leave a non-Mach-O member that only fails
+    # much later at the kernel link. Name every bad member here so it is fixed in one pass.
     verify_dir = out / 'obj/_verify'
     if verify_dir.exists():
         shutil.rmtree(verify_dir)
     verify_dir.mkdir(parents=True)
-    subprocess.run([*ar, 'x', str(archive), 'NativeAdrenoAccelerator.late.o'], cwd=verify_dir, check=True)
-    extracted = verify_dir / 'NativeAdrenoAccelerator.late.o'
-    got = extracted.read_bytes() if extracted.is_file() else b''
-    if len(got) != 218613 or got[:4] != bytes.fromhex('cffaedfe'):
-        print(f'  archive accelerator member corrupt ({len(got)} bytes, magic {got[:4].hex()}); '
-              'restaging from base64', flush=True)
-        # Replace the bad member in the archive directly with the verified bytes we staged.
-        # 'ar r' replaces a member by name without disturbing the others.
-        subprocess.run([*ar, 'd', str(archive), 'NativeAdrenoAccelerator.late.o'], check=True)
-        verifier = out / 'obj/NativeAdrenoAccelerator.late.o'
-        if verifier.read_bytes()[:4] != bytes.fromhex('cffaedfe'):
-            fail('staged late.o itself is corrupt; cannot repair archive')
-        subprocess.run([*ar, 'r', str(archive), str(verifier)], cwd=out / 'obj', check=True)
+    subprocess.run([*ar, 'x', str(archive)], cwd=verify_dir, check=True)
+    macho_magics = (bytes.fromhex('cffaedfe'), bytes.fromhex('feedfacf'), bytes.fromhex('cafebabe'))
+    bad_members = []
+    for member in verify_dir.iterdir():
+        if member.is_file():
+            head = member.read_bytes()[:4]
+            if head not in macho_magics:
+                bad_members.append(f'{member.name} ({member.stat().st_size} bytes, magic {head.hex()})')
+    if bad_members:
+        fail('non-Mach-O archive members: ' + ', '.join(sorted(bad_members)))
     shutil.rmtree(verify_dir, ignore_errors=True)
     members = [m for m in subprocess.run([*ar, 't', str(archive)], check=True, capture_output=True,
                                          text=True).stdout.splitlines() if m and not m.startswith('__.SYMDEF')]
