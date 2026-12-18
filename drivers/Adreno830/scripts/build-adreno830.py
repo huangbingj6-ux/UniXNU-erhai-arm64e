@@ -290,7 +290,15 @@ def stage_accelerator(tree, source, out, record, extra):
     if len(raw) < 12 or struct.unpack_from('<I', raw, 4)[0] != 0x0100000c:
         fail('prebuilt accelerator object header is not arm64 as expected')
     raw = bytearray(raw)
+    # cpusubtype: arm64e + PTRAUTH_ABI, matching every clang-built member.
     struct.pack_into('<I', raw, 8, 0x80000002)
+    # llvm-ar pads BSD members to a 4-byte boundary. The audited object is 218613
+    # (mod 4 = 1), so llvm-ar appends 3 bytes and ld then reads a 218616-byte member
+    # with a corrupted tail. Pre-pad to that boundary ourselves so the stored member
+    # is byte-identical to the source and ld sees a clean Mach-O. Trailing bytes are
+    # inert: every load command and section ends by 202309.
+    if len(raw) % 4:
+        raw += b'\x00' * (4 - len(raw) % 4)
     raw = bytes(raw)
     late.write_bytes(raw)
     print(f'  staged accelerator from {b64} ({len(raw)} bytes, magic {raw[:4].hex()})', flush=True)
