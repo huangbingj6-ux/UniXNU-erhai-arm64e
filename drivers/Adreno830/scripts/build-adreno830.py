@@ -281,13 +281,17 @@ def stage_accelerator(tree, source, out, record, extra):
     raw = _b64.b64decode(''.join(b64.read_text().split()))
     if len(raw) != 218613 or raw[:4] != bytes.fromhex('cffaedfe'):
         fail(f'prebuilt accelerator object is corrupt ({len(raw)} bytes, magic {raw[:4].hex()})')
-    # Apple ld rounds GNU-format archive member sizes up to an 8-byte boundary when
-    # linking llvm-ar output produced on Linux. The audited object is 218613 bytes
-    # (mod 8 = 5), so ld reports it as 218616 and rejects it as "not mach-o". Zero-pad
-    # the tail to that boundary: every load command and section ends by 202309, so
-    # trailing bytes are inert, and the stored size then matches what ld computes.
-    if len(raw) % 8:
-        raw += b'\x00' * (8 - len(raw) % 8)
+    # The prebuilt object was compiled as plain arm64. The kernel is arm64e: every
+    # clang-built member of this archive carries cpusubtype 0x80000002
+    # (CPU_SUBTYPE_ARM64E | CPU_SUBTYPE_PTRAUTH_ABI). Apple ld rejects a bare
+    # cpusubtype 0 object here as "not mach-o", so stamp the arm64e subtype onto
+    # the Mach-O header (offset 8, 4 bytes). The code is position-independent and
+    # needs no PAC re-encoding; this only makes the architecture match its peers.
+    if len(raw) < 12 or struct.unpack_from('<I', raw, 4)[0] != 0x0100000c:
+        fail('prebuilt accelerator object header is not arm64 as expected')
+    raw = bytearray(raw)
+    struct.pack_into('<I', raw, 8, 0x80000002)
+    raw = bytes(raw)
     late.write_bytes(raw)
     print(f'  staged accelerator from {b64} ({len(raw)} bytes, magic {raw[:4].hex()})', flush=True)
     return [late, bound], {name: hex(address) for name, address in bindings.items()}, plan_path
