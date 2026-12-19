@@ -212,14 +212,14 @@ jobs:
           # The build compiles tree/drivers/DarwinBoot (fetched 59fcf5d4), NOT the
           # patched darwinboot checkout. Add numbered on-screen markers at every
           # EFI_BAD_BUFFER_SIZE return so the failing check is identifiable.
-          DB=out/erhai/ipados-27.0.1-24A446/erhai_ipados27/tree/drivers/DarwinBoot/DarwinBootPkg/Driver
+          # fetch creates out/feeds/DarwinBoot-* ; tree/ is only built during `unixnu build`.
+          # The tree symlink resolves into the feed checkout, so patch the feed in place.
+          DB=$(find out/feeds -maxdepth 2 -type d -name 'DarwinBoot-*' | head -1)/DarwinBootPkg/Driver
           echo "DB=$DB"
-          ls -la "$DB" | head
-          echo "=== running injector ==="
-          python3 "$GITHUB_WORKSPACE/UniXNU-erhai-arm64e/scripts/inject-diag.py" "$DB" 2>&1 || echo "INJECTOR_EXIT=$?"
+          test -f "$DB/DarwinBoot.c"
+          python3 "$GITHUB_WORKSPACE/UniXNU-erhai-arm64e/scripts/inject-diag.py" "$DB"
           echo "=== injected markers ==="
-          grep -n "BADBUF" "$DB/DarwinBoot.c" || echo "NO MARKERS"
-          test -z "$(grep -l BADBUF "$DB/DarwinBoot.c")" && exit 1 || true
+          grep -n "BADBUF" "$DB/DarwinBoot.c"
 
       - name: Build the erhai firmware volume
         working-directory: ${{ github.workspace }}/UniXNU
