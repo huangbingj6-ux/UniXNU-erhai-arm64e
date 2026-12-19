@@ -67,6 +67,15 @@ jobs:
           path: UniXNU-erhai-arm64e
           persist-credentials: false
 
+      - name: Check out uefi-sheng (for the XNU panic-screen font)
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/uefi-sheng
+          ref: 66421cb7bb5694843aec8de1ca3d1de4c20cca38
+          path: uefi-sheng
+          submodules: false
+          persist-credentials: false
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -148,6 +157,7 @@ jobs:
         working-directory: ${{ github.workspace }}/UniXNU
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          UNIXNU_UEFI: ${{ github.workspace }}/uefi-sheng
         run: |
           set -euo pipefail
           python3 unixnu build kernel payload -D "$DEVICE" --os "$OS_PROFILE" \
