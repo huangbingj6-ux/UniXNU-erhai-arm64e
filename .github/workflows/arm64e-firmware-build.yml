@@ -79,6 +79,14 @@ jobs:
           path: erhai-port
           persist-credentials: false
 
+      - name: Check out upstream UniXNU at the pinned firmware revision
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: c1ecc5b74c9dc4ced13bcfbd81a2c3998025a5e5
+          path: unixnu-pinned
+          persist-credentials: false
+
       - name: Check out DarwinBoot at the pinned firmware revision
         uses: actions/checkout@v4
         with:
@@ -141,7 +149,7 @@ jobs:
           # The board's uefi-erhai.patch sets PcdUniXNURamDiskHandoff=0xA8000000,
           # so the package overlay must carry the matching DEC/PCD and RAM-disk driver.
           mkdir -p fw-overlays/unixnu fw-overlays/darwinboot
-          git -C UniXNU archive c1ecc5b74c9dc4ced13bcfbd81a2c3998025a5e5 package \
+          git -C unixnu-pinned archive c1ecc5b74c9dc4ced13bcfbd81a2c3998025a5e5 package \
             | tar -x -C fw-overlays/unixnu
           git -C darwinboot archive 85332b317ee80898fc78939ea64e6ca52d3837a3 DarwinBootPkg \
             | tar -x -C fw-overlays/darwinboot
