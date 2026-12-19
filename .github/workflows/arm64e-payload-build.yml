@@ -1,0 +1,199 @@
+name: erhai arm64e / iPadOS 27 payload build
+
+# Stage 3: build the arm64e kernel AND pack the ESP payload (kernel.macho,
+# ADT, DarwinBoot unixnu.toml, boot args) that DarwinBoot loads. The kernel
+# build workflow (arm64e-kernel-build.yml) already produces the bare Mach-O;
+# this workflow adds the FAT volume so there is an actual flashable/bootable
+# payload image.
+#
+# [payload.runtime] is disabled in CI only (the checked-out copy, never the
+# repository): building the 215 GiB Data seed, trust caches and AppSync needs
+# macOS hdiutil + a downloaded IPSW + root, which the Linux runner cannot do.
+# The resulting payload is a bring-up ESP WITHOUT userdata: it can reach the
+# kernel, but not the Home Screen. Wiring the desktop seed is the next stage.
+#
+# Runs on Ubuntu for the same capacity reasons as the kernel workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      unique_chip_id:
+        description: "Per-unit platform seed (16 hex digits); leave as-is for erhai"
+        type: string
+        default: "0000045a30cfeb86"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/arm64e-payload-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: erhai-arm64e-payload-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  OWNER: huangbingj6-ux
+  DEVICE: ${{ github.workspace }}/UniXNU-erhai-arm64e
+  OS_PROFILE: ipados-27.0.1-24A446
+  UNIQUE_CHIP_ID: ${{ github.event.inputs.unique_chip_id || '0000045a30cfeb86' }}
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out UniXNU tools (arm64e profiles + components.toml)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OWNER }}/UniXNU
+          path: UniXNU
+          persist-credentials: false
+
+      - name: Check out the SM8750 SoC feed
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OWNER }}/UniXNU-sm8750-common
+          path: UniXNU-sm8750-common
+          persist-credentials: false
+
+      - name: Check out this device repo
+        uses: actions/checkout@v4
+        with:
+          path: UniXNU-erhai-arm64e
+          persist-credentials: false
+
+      - name: Check out uefi-sheng (for the XNU panic-screen font)
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/uefi-sheng
+          ref: 66421cb7bb5694843aec8de1ca3d1de4c20cca38
+          path: uefi-sheng
+          submodules: false
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Restore the UniXNU Linux toolchain
+        id: tc-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /opt/unixnu-linux
+          key: unixnu-toolchain-${{ hashFiles('UniXNU/scripts/linux/setup-toolchain.py') }}
+
+      - name: Install the UniXNU Linux toolchain
+        working-directory: ${{ github.workspace }}/UniXNU
+        run: |
+          set -euo pipefail
+          # setup-toolchain.py is idempotent: with a restored cache it skips the
+          # expensive clang/cctools rebuilds and only (re)installs the /usr/bin shims.
+          sudo python3 scripts/linux/setup-toolchain.py --package-manager apt
+          # Report the resolved toolchain so a toolchain failure is obvious in the log.
+          python3 scripts/linux/setup-toolchain.py --check || true
+          clang --version | head -n 1 || true
+          df -h .
+
+      # Persist the toolchain immediately after building it, NOT in the cache
+      # post-step at job teardown. GitHub only saves a cache when the whole job
+      # succeeds; every one of our kernel builds failed at a later step, so the
+      # cache was never saved and EVERY run rebuilt clang from source (~40 min).
+      # Saving here (guarded on a miss) makes the very first failing run seed the
+      # cache, so subsequent runs restore it and skip the rebuild entirely.
+      - name: Save the UniXNU Linux toolchain
+        if: steps.tc-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /opt/unixnu-linux
+          key: unixnu-toolchain-${{ hashFiles('UniXNU/scripts/linux/setup-toolchain.py') }}
+
+      - name: Install mtools for the FAT payload volume
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mtools
+          mformat --version 2>/dev/null | head -n 1 || true
+
+      - name: Disable the macOS-only Data runtime in this checkout
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('UniXNU-erhai-arm64e/board.toml')
+          text = p.read_text()
+          marker = '[payload.runtime]\n'
+          assert marker in text, 'board.toml has no [payload.runtime]'
+          if 'enabled = false' not in text:
+              text = text.replace(marker, marker + 'enabled = false\n', 1)
+              p.write_text(text)
+          print('runtime disabled for the Linux bring-up payload')
+          PY
+
+      - name: Board preflight + defconfig
+        working-directory: ${{ github.workspace }}/UniXNU
+        run: |
+          set -euo pipefail
+          python3 unixnu defconfig erhai_ipados27_defconfig \
+            -D "$DEVICE" --os "$OS_PROFILE"
+
+      - name: Fetch arm64e kernel sources (XNU 12377.121.6)
+        working-directory: ${{ github.workspace }}/UniXNU
+        env:
+          # prepare-xnu-source.py enumerates Apple sources via the GitHub API;
+          # anonymous calls from hosted runners hit the shared 60/h limit (403).
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/erhai/logs
+          python3 unixnu fetch -D "$DEVICE" --os "$OS_PROFILE" \
+            --local "$DEVICE" -j 3 2>&1 | tee out/erhai/logs/actions-fetch.log
+
+      - name: Build the arm64e kernel and pack the ESP payload
+        working-directory: ${{ github.workspace }}/UniXNU
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          UNIXNU_UEFI: ${{ github.workspace }}/uefi-sheng
+        run: |
+          set -euo pipefail
+          python3 unixnu build kernel payload -D "$DEVICE" --os "$OS_PROFILE" \
+            --local "$DEVICE" -j 3 \
+            --unique-chip-id "$UNIQUE_CHIP_ID" \
+            --skip-prelink \
+            2>&1 | tee out/erhai/logs/actions-payload-build.log
+
+      - name: Report build artifacts
+        if: always()
+        working-directory: ${{ github.workspace }}/UniXNU
+        run: |
+          set -euo pipefail
+          echo "=== payload out ==="
+          find out -maxdepth 5 -type f \( -name '*.img' -o -name '*.macho' -o -name '*.adt' -o -name 'unixnu.toml' \) -printf '%p %s bytes\n' 2>/dev/null | head -n 40 || true
+          echo "=== kernel out ==="
+          find out -maxdepth 6 -type f \( -name '*.macho' -o -name 'mach.*' -o -name 'kernel*' \) -printf '%p %s bytes\n' 2>/dev/null | head -n 40 || true
+          echo "=== build log tail ==="
+          tail -n 80 out/erhai/logs/actions-payload-build.log 2>/dev/null || true
+          echo "=== fetch log tail ==="
+          tail -n 40 out/erhai/logs/actions-fetch.log 2>/dev/null || true
+
+      - name: Upload kernel and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: erhai-arm64e-payload-${{ github.run_number }}
+          path: |
+            UniXNU/out/erhai/logs/**
+            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/kernel/**
+            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/payload/**
+            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/parts/**
+            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/report/**
+            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/logs/**
+            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/tree/build/adreno830/obj/NativeAdrenoAccelerator.late.o
+            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/tree/build/adreno830/libAdreno830.a
+            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/tree/build/adreno830/build-report.json
+          if-no-files-found: warn
+          retention-days: 14

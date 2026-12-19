@@ -1,0 +1,256 @@
+name: erhai arm64e / firmware build
+
+# Stage 4: build the Mu-Silicium (uefi-sheng) EDK II firmware volume for erhai.
+# The upstream Project-Silicium/Mu-Silicium has no erhaiPkg; the board support
+# lives in yzddmr6/onepluspad-2pro-macos as firmware/erhai/uefi-erhai.patch,
+# applied on top of UniXNU/uefi-sheng at the commit pinned in
+# pins/firmware.lock.toml. The resulting SILICIUM_UEFI.fd is what `unixnu
+# bootimg` needs to produce a flashable boot.img with the stage-3 payload.
+#
+# This is a Linux runner. DeviceBuild.py in the erhai patch declares the
+# gcc_aarch64_linux scope, and fw-compile-diagnostic.sh (in the port repo)
+# is the reference CLANGPDB build recipe.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "EDK II build target"
+        type: choice
+        options: [DEBUG, RELEASE]
+        default: DEBUG
+
+permissions:
+  contents: read
+
+concurrency:
+  group: erhai-arm64e-firmware-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  OWNER: huangbingj6-ux
+  DEVICE: ${{ github.workspace }}/UniXNU-erhai-arm64e
+  UEFI: ${{ github.workspace }}/uefi-sheng
+  OS_PROFILE: ipados-27.0.1-24A446
+  UEFI_SHENG_REV: 66421cb7bb5694843aec8de1ca3d1de4c20cca38
+  CLANG_BIN: /opt/clangpdb/bin/
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out UniXNU tools
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OWNER }}/UniXNU
+          path: UniXNU
+          persist-credentials: false
+
+      - name: Check out the SM8750 SoC feed
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OWNER }}/UniXNU-sm8750-common
+          path: UniXNU-sm8750-common
+          persist-credentials: false
+
+      - name: Check out this device repo
+        uses: actions/checkout@v4
+        with:
+          path: UniXNU-erhai-arm64e
+          persist-credentials: false
+
+      - name: Check out uefi-sheng at the pinned firmware revision
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/uefi-sheng
+          ref: ${{ env.UEFI_SHENG_REV }}
+          path: uefi-sheng
+          submodules: false
+          persist-credentials: false
+
+      - name: Check out the erhai board port (patch + build recipe)
+        uses: actions/checkout@v4
+        with:
+          repository: yzddmr6/onepluspad-2pro-macos
+          path: erhai-port
+          persist-credentials: false
+
+      - name: Check out upstream UniXNU at the pinned firmware revision
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: c1ecc5b74c9dc4ced13bcfbd81a2c3998025a5e5
+          path: unixnu-pinned
+          persist-credentials: false
+
+      - name: Check out DarwinBoot at the pinned firmware revision
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/DarwinBoot
+          ref: 85332b317ee80898fc78939ea64e6ca52d3837a3
+          path: darwinboot
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install the EDK II CLANGPDB toolchain
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld llvm llvm-dev python3 python3-pip \
+            build-essential uuid-dev nasm acpica-tools device-tree-compiler
+          # CLANGPDB wants clang, lld-link, llvm-lib and llvm-rc in one directory
+          # with matching versions. apt installs version-suffixed binaries.
+          sudo mkdir -p "${CLANG_BIN}"
+          LLVM_ROOT=$(llvm-config --prefix)
+          echo "LLVM_ROOT=$LLVM_ROOT"
+          for name in clang lld-link llvm-lib llvm-rc; do
+            src=""
+            for candidate in "$LLVM_ROOT/bin/$name" "/usr/bin/$name" "/usr/lib/llvm-*/bin/$name"; do
+              for f in $candidate; do
+                if [ -x "$f" ]; then src="$f"; break 2; fi
+              done
+            done
+            if [ -z "$src" ]; then echo "MISSING $name" >&2; ls "$LLVM_ROOT/bin" | head -50; exit 2; fi
+            sudo ln -sf "$src" "${CLANG_BIN}${name}"
+            echo "$name -> $src"
+          done
+          "${CLANG_BIN}clang" --version | head -n 2
+          "${CLANG_BIN}lld-link" --version | head -n 1 || true
+
+      - name: Initialize the firmware submodules
+        run: |
+          set -euo pipefail
+          git -C "$UEFI" submodule update --init --depth 1 -- \
+            Common/Mu Common/Mu_OEM_Sample Mu_Basecore \
+            Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl
+
+      - name: Apply the erhai UEFI board patch
+        run: |
+          set -euo pipefail
+          PATCH="$GITHUB_WORKSPACE/UniXNU-erhai-arm64e/patches/uefi-erhai.patch"
+          git -C "$UEFI" apply --check "$PATCH"
+          git -C "$UEFI" apply "$PATCH"
+          echo "=== patched files ==="
+          git -C "$UEFI" status --short | head -30
+          test -f "$UEFI/Resources/Configs/erhai.toml"
+          test -f "$UEFI/Platforms/OnePlus/erhaiPkg/erhai.dsc"
+
+      - name: Patch the UniXNU package and DarwinBoot overlays in place
+        run: |
+          set -euo pipefail
+          # tree/package and tree/drivers/DarwinBoot are symlinks into these
+          # checkouts; the board's uefi-erhai.patch sets
+          # PcdUniXNURamDiskHandoff=0xA8000000, so the package overlay must
+          # declare that PCD and include the RAM-disk driver.
+          # The fork's package differs from the pinned revision; replace it with
+          # the pinned tree's package, then apply the firmware overlay patch.
+          rm -rf UniXNU/package
+          cp -a unixnu-pinned/package UniXNU/package
+          (cd UniXNU && git apply --whitespace=nowarn \
+            "$GITHUB_WORKSPACE/UniXNU-erhai-arm64e/patches/uefi-unixnu-package.patch")
+          (cd darwinboot && git apply --whitespace=nowarn \
+            "$GITHUB_WORKSPACE/UniXNU-erhai-arm64e/patches/uefi-darwinboot.patch")
+          echo "=== overlay checks ==="
+          grep -n "PcdUniXNURamDiskHandoff" UniXNU/package/UniXNUPkg/UniXNUPkg.dec
+          grep -n "RamDiskHandoff" UniXNU/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c | head -3
+
+      - name: Stage the pinned stock raw file for the firmware FDF
+        run: |
+          set -euo pipefail
+          # RAW.inc references Binaries/erhai/RawFiles/SecParti.cfg unconditionally.
+          # USE_CUSTOM_DISPLAY_DRIVER=0 in erhai.dsk skips all 89 panel XML files,
+          # so this single upstream-published file satisfies the FDF.
+          mkdir -p "$UEFI/Binaries/erhai/RawFiles"
+          cp erhai-port/firmware/vendor/erhai/SecParti.cfg "$UEFI/Binaries/erhai/RawFiles/SecParti.cfg"
+          echo '6970a330bd67203e7d6c05046ad5bf2f2f5e15cb239bfbbe0f33a556339d1c5e  '"$UEFI/Binaries/erhai/RawFiles/SecParti.cfg" | sha256sum -c -
+
+      - name: Add the DarwinBoot driver to this checkout's component graph
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('UniXNU-erhai-arm64e/board.toml')
+          text = p.read_text()
+          if '[components]' in text:
+              raise SystemExit('board.toml already has [components]; inspect before overriding')
+          # board.toml is the last profile layer: [components] include replaces the
+          # arch profile's list, so restate it and append DarwinBoot. The firmware
+          # PACKAGES_PATH needs tree/drivers/DarwinBoot to exist.
+          text += ('\n[components]\n'
+                   'include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot"]\n')
+          p.write_text(text)
+          print('DarwinBoot added to the firmware checkout component graph')
+          PY
+
+      - name: Board preflight + defconfig
+        working-directory: ${{ github.workspace }}/UniXNU
+        run: |
+          set -euo pipefail
+          python3 unixnu defconfig erhai_ipados27_defconfig -D "$DEVICE" --os "$OS_PROFILE"
+
+      - name: Fetch the tree inputs (EDK2 / package / DarwinBoot)
+        working-directory: ${{ github.workspace }}/UniXNU
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/erhai/logs
+          python3 unixnu fetch -D "$DEVICE" --os "$OS_PROFILE" --local "$DEVICE" -j 3 \
+            2>&1 | tee out/erhai/logs/actions-fetch.log
+
+      - name: Inject numbered diagnostics into the compiled DarwinBoot
+        working-directory: ${{ github.workspace }}/UniXNU
+        run: |
+          set -euo pipefail
+          # The build compiles tree/drivers/DarwinBoot (fetched 59fcf5d4), NOT the
+          # patched darwinboot checkout. Add numbered on-screen markers at every
+          # EFI_BAD_BUFFER_SIZE return so the failing check is identifiable.
+          # fetch creates out/feeds/DarwinBoot-* ; tree/ is only built during `unixnu build`.
+          # The tree symlink resolves into the feed checkout, so patch the feed in place.
+          DB=$(find out/feeds -maxdepth 2 -type d -name 'DarwinBoot-*' | head -1)/DarwinBootPkg/Driver
+          echo "DB=$DB"
+          test -f "$DB/DarwinBoot.c"
+          python3 "$GITHUB_WORKSPACE/UniXNU-erhai-arm64e/scripts/inject-diag.py" "$DB"
+          echo "=== injected markers ==="
+          grep -n "BADBUF" "$DB/DarwinBoot.c"
+
+      - name: Build the erhai firmware volume
+        working-directory: ${{ github.workspace }}/UniXNU
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          UNIXNU_UEFI: ${{ env.UEFI }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          python3 unixnu build firmware -D "$DEVICE" --os "$OS_PROFILE" \
+            --uefi "$UEFI" --clang-bin "$CLANG_BIN" --target "$TARGET" -j 4 \
+            2>&1 | tee out/erhai/logs/actions-firmware-build.log
+
+      - name: Report the firmware volume
+        if: always()
+        run: |
+          set -euo pipefail
+          echo "=== FD files ==="
+          find "$UEFI/Build" -name '*.fd' -printf '%p %s bytes\n' 2>/dev/null | head -20 || true
+          echo "=== build log tail ==="
+          tail -n 60 UniXNU/out/erhai/logs/actions-firmware-build.log 2>/dev/null || true
+          tail -n 40 UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/logs/firmware.log 2>/dev/null || true
+
+      - name: Upload the firmware volume and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: erhai-arm64e-firmware-${{ github.run_number }}
+          path: |
+            uefi-sheng/Build/erhaiPkg/**/*.fd
+            UniXNU/out/erhai/logs/**
+            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/logs/**
+          if-no-files-found: warn
+          retention-days: 14
