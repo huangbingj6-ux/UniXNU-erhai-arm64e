@@ -205,6 +205,19 @@ jobs:
           python3 unixnu fetch -D "$DEVICE" --os "$OS_PROFILE" --local "$DEVICE" -j 3 \
             2>&1 | tee out/erhai/logs/actions-fetch.log
 
+      - name: Inject numbered diagnostics into the compiled DarwinBoot
+        working-directory: ${{ github.workspace }}/UniXNU
+        run: |
+          set -euo pipefail
+          # The build compiles tree/drivers/DarwinBoot (fetched 59fcf5d4), NOT the
+          # patched darwinboot checkout. Add numbered on-screen markers at every
+          # EFI_BAD_BUFFER_SIZE return so the failing check is identifiable.
+          DB=out/erhai/ipados-27.0.1-24A446/erhai_ipados27/tree/drivers/DarwinBoot/DarwinBootPkg/Driver
+          test -f "$DB/DarwinBoot.c"
+          python3 "$GITHUB_WORKSPACE/UniXNU-erhai-arm64e/scripts/inject-diag.py" "$DB"
+          echo "=== injected markers ==="
+          grep -n "#[1-4] BADBUF" "$DB/DarwinBoot.c"
+
       - name: Build the erhai firmware volume
         working-directory: ${{ github.workspace }}/UniXNU
         env:
