@@ -120,7 +120,7 @@ jobs:
       - name: Apply the erhai UEFI board patch
         run: |
           set -euo pipefail
-          PATCH="$GITHUB_WORKSPACE/erhai-port/firmware/erhai/uefi-erhai.patch"
+          PATCH="$GITHUB_WORKSPACE/UniXNU-erhai-arm64e/patches/uefi-erhai.patch"
           git -C "$UEFI" apply --check "$PATCH"
           git -C "$UEFI" apply "$PATCH"
           echo "=== patched files ==="
