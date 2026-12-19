@@ -70,7 +70,13 @@ timeout = 10
 # Consequence: a panic on this board prints to a serial port nothing is
 # listening to, and the screen simply stops. S1..S6 / boot-progress is the
 # substitute, and it works without any patching.
-panic_screen = true
+panic_screen = false
+# One-shot stage probes: stage 1/2/3 draw blue/magenta bars at entry, before
+# MMU, after MMU; stage 3 then waits 3s and PSCI-resets. A reboot after ~3s
+# proves the CPU got through MMU enable; no bar / only bar 1 / only bar 2
+# localises where the kernel died. Panic screen is off because its 0xa37-byte
+# code no longer fits the 0xa30-byte cave in this kernel build.
+entry_probe_reset_delay = 3
 # Copied verbatim from the image that reached the Home Screen with the GPU compositing
 # (`EFI/UniXNU/unixnu.toml` inside Mu-erhai-local-ufs-smp8-a830-ngp-dmac-sysmem-bgrx.img), in
 # the same order. Every switch below has a line or a picture behind it in docs/STATUS.md; the
