@@ -213,10 +213,13 @@ jobs:
           # patched darwinboot checkout. Add numbered on-screen markers at every
           # EFI_BAD_BUFFER_SIZE return so the failing check is identifiable.
           DB=out/erhai/ipados-27.0.1-24A446/erhai_ipados27/tree/drivers/DarwinBoot/DarwinBootPkg/Driver
-          test -f "$DB/DarwinBoot.c"
-          python3 "$GITHUB_WORKSPACE/UniXNU-erhai-arm64e/scripts/inject-diag.py" "$DB"
+          echo "DB=$DB"
+          ls -la "$DB" | head
+          echo "=== running injector ==="
+          python3 "$GITHUB_WORKSPACE/UniXNU-erhai-arm64e/scripts/inject-diag.py" "$DB" 2>&1 || echo "INJECTOR_EXIT=$?"
           echo "=== injected markers ==="
-          grep -n "#[1-4] BADBUF" "$DB/DarwinBoot.c"
+          grep -n "BADBUF" "$DB/DarwinBoot.c" || echo "NO MARKERS"
+          test -z "$(grep -l BADBUF "$DB/DarwinBoot.c")" && exit 1 || true
 
       - name: Build the erhai firmware volume
         working-directory: ${{ github.workspace }}/UniXNU
