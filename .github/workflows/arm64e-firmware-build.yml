@@ -149,6 +149,10 @@ jobs:
           # checkouts; the board's uefi-erhai.patch sets
           # PcdUniXNURamDiskHandoff=0xA8000000, so the package overlay must
           # declare that PCD and include the RAM-disk driver.
+          # The fork's package differs from the pinned revision; replace it with
+          # the pinned tree's package, then apply the firmware overlay patch.
+          rm -rf UniXNU/package
+          cp -a unixnu-pinned/package UniXNU/package
           (cd UniXNU && git apply --whitespace=nowarn \
             "$GITHUB_WORKSPACE/UniXNU-erhai-arm64e/patches/uefi-unixnu-package.patch")
           (cd darwinboot && git apply --whitespace=nowarn \
