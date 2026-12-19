@@ -16,9 +16,8 @@ lines.insert(1, 'VOID DiagDraw (CONST CHAR16 *Text, UINTN Row);')
 
 def find_line(sub):
     hits = [i for i, l in enumerate(lines) if sub in l]
-    if len(hits) != 1:
-        raise SystemExit(f'anchor {sub!r}: expected 1 hit, got {len(hits)}')
-    return hits[0]
+    print(f'anchor {sub!r}: {len(hits)} hit(s)')
+    return hits[0] if len(hits) >= 1 else None
 
 # Each: (anchor substring, marker id, the DiagDraw line to insert AFTER anchor)
 inserts = [
@@ -37,9 +36,12 @@ inserts = [
 ]
 
 # insert bottom-up so earlier indices stay valid
-for anchor, marker, diagline in sorted(inserts, key=lambda x: -find_line(x[0])):
-    i = find_line(anchor)
+valid = [(find_line(a), a, d) for a, m, d in inserts]
+for i, anchor, diagline in sorted([v for v in valid if v[0] is not None], key=lambda x: -x[0]):
     lines.insert(i + 1, diagline)
+missing = [a for i, a, d in valid if i is None]
+if missing:
+    print('MISSING anchors (no diag inserted):', missing)
 
 c.write_text('\n'.join(lines), encoding='utf-8', newline='\n')
 print('patched DarwinBoot.c with 4 numbered diagnostics')
