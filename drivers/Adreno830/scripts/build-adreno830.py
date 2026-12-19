@@ -48,12 +48,7 @@ GEN8 = ['Adreno830Status.cpp', 'Adreno830Start.cpp', 'A830Smmu.cpp', 'A830GmuFir
 # Power-up (M0/M1), RPMh, SCM, SMEM/fuses (M1), AOSS QMP (M3, M13 ACD), LLCC (M11) and tsens (M11 thermal).
 PLATFORM = ['platform/sm8750/Sm8750GpuPower.c', 'platform/sm8750/Sm8750Rpmh.c', 'platform/sm8750/Sm8750Scm.c',
             'platform/sm8750/Sm8750SocInfo.c', 'platform/sm8750/Sm8750AossQmp.c', 'platform/sm8750/Sm8750Llcc.c',
-            'platform/sm8750/Sm8750Tsens.c',
-            # Adreno830Start.cpp's Wi-Fi cold-start path calls these; without their
-            # definitions the kernel link fails with undefined ErhaiWifi/ErhaiPcie symbols.
-            'platform/sm8750/ErhaiWifiMmio.cpp', 'platform/sm8750/ErhaiWifi.cpp',
-            'platform/sm8750/ErhaiPcie.cpp', 'platform/sm8750/ErhaiPcieGcc.cpp',
-            'platform/sm8750/ErhaiQmpV7.cpp']
+            'platform/sm8750/Sm8750Tsens.c']
 # Never in the kernel archive: host-only test support. The A7xx/sheng files the architecture retired (NativeAdrenoCpInit,
 # NativeAdrenoIrq, NativeAdrenoGpu, NativeAdrenoGmuPlatform/GmuConfig, the three *Service personalities) are deleted; one
 # that came back would be an unclassified NativeAdreno source, and their symbols stay FORBIDDEN below.
@@ -259,63 +254,37 @@ def stage_accelerator(tree, source, out, record, extra):
     except (FileNotFoundError, subprocess.CalledProcessError):
         sdk = None   # Linux: the bindings are pure .set aliases and need no SDK
     bound = out / 'obj/original-bindings.o'
-    # Use the SAME clang that compiled the other objects (from the XNU compile record):
-    # a bare system `clang` on Linux emits ELF for -target arm64-apple-ios, producing a
-    # 488-byte non-Mach-O original-bindings.o that the linker rejects.
-    compiler = record['arguments'][0] if record.get('arguments') else tool('clang')
-    assembler = ['xcrun', 'clang'] if sdk else [compiler]
+    assembler = ['xcrun', 'clang'] if sdk else [shutil.which('clang') or 'clang']
     command = [*assembler, '-target', 'arm64-apple-ios17.0']
     if sdk:
         command += ['-isysroot', sdk]
     subprocess.run([*command, '-c', str(assembly), '-o', str(bound)], check=True)
-    # The bindings are assembled with a bare -target arm64-apple-ios17.0, so clang
-    # emits cpusubtype 0 (plain arm64). Every other member of this archive is arm64e
-    # (0x80000002); Apple ld rejects a mismatched member as "not mach-o". Stamp the
-    # same arm64e subtype onto this object's Mach-O header (offset 8).
-    bound_bytes = bytearray(bound.read_bytes())
-    if bound_bytes[:4] != bytes.fromhex('cffaedfe'):
-        fail('original-bindings.o is not a Mach-O object')
-    struct.pack_into('<I', bound_bytes, 8, 0x80000002)
-    bound.write_bytes(bound_bytes)
     late = out / 'obj/NativeAdrenoAccelerator.late.o'
     late.unlink(missing_ok=True)
-    # The staged accelerator object is always taken from the audited prebuilt base64.
-    # llvm-objcopy on Linux cannot globalize a Mach-O C++ static constructor, and a raw
-    # .o blob in git gets silently CRLF-converted on checkout (218613 -> 218616 bytes,
-    # linker: "not mach-o"). Base64 text is immune to text filters. Decode, verify the
-    # Mach-O header and length, and write the exact bytes the linker expects.
-    device_root = os.environ.get('DEVICE')
-    roots = ([Path(device_root)] if device_root else [])
-    roots += list(Path(__file__).resolve().parents) + [Path.cwd(), SOURCE.parent, SOURCE.parent.parent]
-    rel_o = Path('baseline/prebuilt/NativeAdrenoAccelerator.late.o')
-    b64 = next((r / (str(rel_o) + '.b64') for r in roots if (r / (str(rel_o) + '.b64')).is_file()), None)
-    if b64 is None:
-        fail(f'prebuilt accelerator base64 not found under any of {[str(r) for r in roots]}')
-    import base64 as _b64
-    raw = _b64.b64decode(''.join(b64.read_text().split()))
-    if len(raw) != 218613 or raw[:4] != bytes.fromhex('cffaedfe'):
-        fail(f'prebuilt accelerator object is corrupt ({len(raw)} bytes, magic {raw[:4].hex()})')
-    # The prebuilt object was compiled as plain arm64. The kernel is arm64e: every
-    # clang-built member of this archive carries cpusubtype 0x80000002
-    # (CPU_SUBTYPE_ARM64E | CPU_SUBTYPE_PTRAUTH_ABI). Apple ld rejects a bare
-    # cpusubtype 0 object here as "not mach-o", so stamp the arm64e subtype onto
-    # the Mach-O header (offset 8, 4 bytes). The code is position-independent and
-    # needs no PAC re-encoding; this only makes the architecture match its peers.
-    if len(raw) < 12 or struct.unpack_from('<I', raw, 4)[0] != 0x0100000c:
-        fail('prebuilt accelerator object header is not arm64 as expected')
-    raw = bytearray(raw)
-    # cpusubtype: arm64e + PTRAUTH_ABI, matching every clang-built member.
-    struct.pack_into('<I', raw, 8, 0x80000002)
-    # llvm-ar pads BSD members to a 4-byte boundary. The audited object is 218613
-    # (mod 4 = 1), so llvm-ar appends 3 bytes and ld then reads a 218616-byte member
-    # with a corrupted tail. Pre-pad to that boundary ourselves so the stored member
-    # is byte-identical to the source and ld sees a clean Mach-O. Trailing bytes are
-    # inert: every load command and section ends by 202309.
-    if len(raw) % 4:
-        raw += b'\x00' * (4 - len(raw) % 4)
-    raw = bytes(raw)
-    late.write_bytes(raw)
-    print(f'  staged accelerator from {b64} ({len(raw)} bytes, magic {raw[:4].hex()})', flush=True)
+    reused = False
+    try:
+        subprocess.run([tool('llvm-objcopy'), '--remove-section=__DATA,__mod_init_func',
+                        '--globalize-symbol=__GLOBAL__sub_I_NativeAdrenoAccelerator.cpp', str(obj), str(late)],
+                       check=True)
+    except subprocess.CalledProcessError:
+        # LLVM 18 on Linux refuses both flags for Mach-O. The archive build falls back to the same
+        # recorded object; failing here would lose the other fifty objects for one staging step.
+        # drivers/Adreno830 is a symlink in the tree, so Path(__file__).resolve() may land at a
+        # different depth than the checkout root (the log showed a three-level nested path).
+        # Search every ancestor for the device repo's baseline/prebuilt object rather than
+        # assuming a single parents[N] index.
+        rel = Path('baseline/prebuilt/NativeAdrenoAccelerator.late.o')
+        candidates = [parent / rel for parent in Path(__file__).resolve().parents]
+        candidates += [Path.cwd() / rel, SOURCE.parent / rel]
+        prebuilt = next((p for p in candidates if p.is_file()), None)
+        if prebuilt is None:
+            raise
+        shutil.copy2(prebuilt, late)
+        reused = True
+        print(f'  NativeAdrenoAccelerator.late.o from {prebuilt} (llvm-objcopy cannot globalize Mach-O)')
+    macho = import_macho(tree)
+    if not reused and text_section(macho, obj) != text_section(macho, late):
+        fail('staging the accelerator changed its instructions')
     return [late, bound], {name: hex(address) for name, address in bindings.items()}, plan_path
 
 
@@ -412,8 +381,7 @@ def main():
     drivers, platform, notes = classify(source, args.extra)
     kit_sources = [kits['AdrenoPM4'] / 'AdrenoPM4.c'] + sorted(kits['ArmSmmu4K'].glob('ArmSmmu4K*.c'))
     jobs = [(cxx_record, path, out / 'obj' / (path.stem + '.o'), extra) for path in drivers]
-    jobs += [(cxx_record if path.suffix == '.cpp' else c_record, path,
-              out / 'obj' / (path.stem + '.platform.o'), extra) for path in platform]
+    jobs += [(c_record, path, out / 'obj' / (path.stem + '.platform.o'), extra) for path in platform]
     jobs += [(c_record, path, out / 'obj' / (path.stem + '.kit.o'), extra) for path in kit_sources]
     with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as pool:
         objects = list(pool.map(compile_one, jobs))
@@ -424,28 +392,6 @@ def main():
     archive.unlink(missing_ok=True)   # a member of a source dropped from the lists must not survive (-force_load links all)
     ar = ['llvm-ar'] if shutil.which('llvm-ar') else ['xcrun', 'ar']
     subprocess.run([*ar, 'rcs', str(archive), *map(str, objects)], check=True)
-    # Final guard: extract every archive member and verify it is a Mach-O object. On Linux
-    # a wrong clang or a text-filtered blob can leave a non-Mach-O member that only fails
-    # much later at the kernel link. Name every bad member here so it is fixed in one pass.
-    verify_dir = out / 'obj/_verify'
-    if verify_dir.exists():
-        shutil.rmtree(verify_dir)
-    verify_dir.mkdir(parents=True)
-    subprocess.run([*ar, 'x', str(archive)], cwd=verify_dir, check=True)
-    macho_magics = (bytes.fromhex('cffaedfe'), bytes.fromhex('feedfacf'), bytes.fromhex('cafebabe'))
-    bad_members = []
-    source_sizes = {obj.name: obj.stat().st_size for obj in objects}
-    for member in verify_dir.iterdir():
-        if member.is_file():
-            head = member.read_bytes()[:4]
-            size = member.stat().st_size
-            # A text filter (CRLF) or a size mismatch that llvm-ar still accepts must
-            # fail here, not at the kernel link where ld reports a misleading length.
-            if head not in macho_magics or size != source_sizes.get(member.name, size):
-                bad_members.append(f'{member.name} ({size} bytes, expected {source_sizes.get(member.name)}, magic {head.hex()})')
-    if bad_members:
-        fail('non-Mach-O archive members: ' + ', '.join(sorted(bad_members)))
-    shutil.rmtree(verify_dir, ignore_errors=True)
     members = [m for m in subprocess.run([*ar, 't', str(archive)], check=True, capture_output=True,
                                          text=True).stdout.splitlines() if m and not m.startswith('__.SYMDEF')]
     if sorted(members) != sorted(obj.name for obj in objects) or len(set(members)) != len(members):

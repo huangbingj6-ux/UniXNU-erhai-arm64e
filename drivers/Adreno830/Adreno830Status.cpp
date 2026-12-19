@@ -15,12 +15,6 @@ __attribute__((weak)) int boot_progress_trace_enabled(void) {return 0;}
 __attribute__((weak)) void native_adreno_publish_status(const Adreno830Status *) {}
 __attribute__((weak)) unsigned native_adreno_report_rows(char (*)[Adreno830StatusRowBytes]) {return 0;}
 __attribute__((weak)) unsigned native_adreno_client_tick(Adreno830StatusClients *) {return 0;}
-/* Optional platform hooks. The Wi-Fi cold-start and ArmCpu call these; on boards
- * without BootProgress/SPMI/ArmCpu sleep support, static linking still needs a
- * weak definition so the arm64e kernel resolves. */
-__attribute__((weak)) void boot_progress_stage(const char *) {}
-__attribute__((weak)) int erhai_spmi_wifi_rails(uint32_t *, unsigned) {return -19;}
-__attribute__((weak)) void arm64_platform_sleep_hook(void) {}
 }
 
 namespace {

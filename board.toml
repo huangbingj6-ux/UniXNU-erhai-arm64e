@@ -84,7 +84,7 @@ entry_probe_reset_delay = 3
 entry_probe_reset_after = "_vm_mem_bootstrap"
 entry_probe_reset_in = "_kernel_bootstrap"
 entry_probe_reset_occurrence = 1
-entry_probe_reset_before = true
+entry_probe_reset_before = false
 # Copied verbatim from the image that reached the Home Screen with the GPU compositing
 # (`EFI/UniXNU/unixnu.toml` inside Mu-erhai-local-ufs-smp8-a830-ngp-dmac-sysmem-bgrx.img), in
 # the same order. Every switch below has a line or a picture behind it in docs/STATUS.md; the

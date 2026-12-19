@@ -133,7 +133,6 @@ jobs:
           python3 unixnu build kernel -D "$DEVICE" --os "$OS_PROFILE" \
             --local "$DEVICE" -j 3 \
             --unique-chip-id "$UNIQUE_CHIP_ID" \
-            --skip-prelink \
             2>&1 | tee out/erhai/logs/actions-kernel-build.log
 
       - name: Report build artifacts
@@ -156,8 +155,5 @@ jobs:
           path: |
             UniXNU/out/erhai/kernel/**
             UniXNU/out/erhai/logs/**
-            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/logs/**
-            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/build/adreno830/obj/NativeAdrenoAccelerator.late.o
-            UniXNU/out/erhai/ipados-27.0.1-24A446/erhai_ipados27/build/adreno830/build-report.json
           if-no-files-found: warn
           retention-days: 14

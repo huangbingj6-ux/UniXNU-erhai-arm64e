@@ -1,13 +1,6 @@
 diff --git a/DarwinBootPkg/Driver/DarwinBoot.c b/DarwinBootPkg/Driver/DarwinBoot.c
 --- a/DarwinBootPkg/Driver/DarwinBoot.c
 +++ b/DarwinBootPkg/Driver/DarwinBoot.c
-@@ -126,4 +126,5 @@
-   if ((Size < 32) || (U32 (Data) != 0xfeedfacf) || (U32 (Data + 4) != 0x100000c) ||
--      (U32 (Data + 8) != 0) || (U32 (Data + 12) != 2)) {
-+      (((U32 (Data + 8) & 0x00ffffff) != 0) &&
-+       ((U32 (Data + 8) & 0x00ffffff) != 2)) || (U32 (Data + 12) != 2)) {
-     return EFI_UNSUPPORTED;
-   }
 @@ -182,7 +182,7 @@
  
  STATIC
