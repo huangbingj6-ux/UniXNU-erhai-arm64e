@@ -79,6 +79,14 @@ jobs:
           path: erhai-port
           persist-credentials: false
 
+      - name: Check out DarwinBoot at the pinned firmware revision
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/DarwinBoot
+          ref: 85332b317ee80898fc78939ea64e6ca52d3837a3
+          path: darwinboot
+          persist-credentials: false
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -126,20 +134,23 @@ jobs:
           test -f "$UEFI/Resources/Configs/erhai.toml"
           test -f "$UEFI/Platforms/OnePlus/erhaiPkg/erhai.dsc"
 
-      - name: Drop the stale PcdUniXNURamDiskHandoff define from erhai.dsc
+      - name: Stage pinned UniXNU package and DarwinBoot overlays
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('uefi-sheng/Platforms/OnePlus/erhaiPkg/erhai.dsc')
-          text = p.read_text()
-          line = '  gUniXNUPkgTokenSpaceGuid.PcdUniXNURamDiskHandoff|0xA8000000\n'
-          # No DEC in the referenced INF files declares this PCD (UniXNURamDiskDxe
-          # uses no PCDs at all), so EDK2 fails with F001. It is a leftover define.
-          assert text.count(line) == 1, 'unexpected erhai.dsc PCD line'
-          p.write_text(text.replace(line, ''))
-          print('removed stale PcdUniXNURamDiskHandoff define')
-          PY
+          # build_uefi.py reads these overlays via UNIXNU_ROOT / UNIXNU_DARWINBOOT_ROOT.
+          # The board's uefi-erhai.patch sets PcdUniXNURamDiskHandoff=0xA8000000,
+          # so the package overlay must carry the matching DEC/PCD and RAM-disk driver.
+          mkdir -p fw-overlays/unixnu fw-overlays/darwinboot
+          git -C UniXNU archive c1ecc5b74c9dc4ced13bcfbd81a2c3998025a5e5 package \
+            | tar -x -C fw-overlays/unixnu
+          git -C darwinboot archive 85332b317ee80898fc78939ea64e6ca52d3837a3 DarwinBootPkg \
+            | tar -x -C fw-overlays/darwinboot
+          (cd fw-overlays/unixnu && git init -q && git apply --whitespace=nowarn \
+            "$GITHUB_WORKSPACE/UniXNU-erhai-arm64e/patches/uefi-unixnu-package.patch")
+          mkdir -p fw-overlays/darwinboot/drivers/DarwinBoot
+          (cd fw-overlays/darwinboot && git init -q && git apply --whitespace=nowarn \
+            "$GITHUB_WORKSPACE/UniXNU-erhai-arm64e/patches/uefi-darwinboot.patch")
+          echo "overlays staged"
 
       - name: Stage the pinned stock raw file for the firmware FDF
         run: |
@@ -184,6 +195,22 @@ jobs:
           mkdir -p out/erhai/logs
           python3 unixnu fetch -D "$DEVICE" --os "$OS_PROFILE" --local "$DEVICE" -j 3 \
             2>&1 | tee out/erhai/logs/actions-fetch.log
+
+      - name: Install patched package and DarwinBoot overlays into the tree
+        working-directory: ${{ github.workspace }}/UniXNU
+        run: |
+          set -euo pipefail
+          TREE=out/erhai/ipados-27.0.1-24A446/erhai_ipados27/tree
+          # Replace the symlinked stock package with the pinned, patched overlay:
+          # the RAM-disk driver reads PcdUniXNURamDiskHandoff=0xA8000000, which is
+          # what BootShim writes when it stages the 140 MiB payload.
+          rm -f "$TREE/package"
+          cp -a "$GITHUB_WORKSPACE/fw-overlays/unixnu/package" "$TREE/package"
+          rm -f "$TREE/drivers/DarwinBoot"
+          cp -a "$GITHUB_WORKSPACE/fw-overlays/darwinboot/DarwinBootPkg/Driver/DarwinBoot" "$TREE/drivers/DarwinBoot"
+          echo "=== overlay checks ==="
+          grep -n "PcdUniXNURamDiskHandoff" "$TREE/package/UniXNUPkg/UniXNUPkg.dec"
+          grep -n "RamDiskHandoff" "$TREE/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c" | head -3
 
       - name: Build the erhai firmware volume
         working-directory: ${{ github.workspace }}/UniXNU
