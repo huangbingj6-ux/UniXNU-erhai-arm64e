@@ -39,7 +39,10 @@ archives = [
   "component:ArmCpu",
   "build-libpthread-kernel.py",
   "component:Adreno830",
-  # Required by the 24A446 profile's prelink --fileset-reference argument.
+  # Symbol-bearing RELEASE comparison kernel: narrows prelink gaps only. The 24A446
+  # profile passes --fileset-reference with --allow-missing and fileset-unmapped-call.patch
+  # stubs unmatched calls, so a failed Linux RELEASE link must not block the DEVELOPMENT
+  # kernel we actually ship (the script degrades to the recorded-gap policy).
   "build-fileset-release-reference.py --tree . --lto",
 ]
 
@@ -67,7 +70,7 @@ timeout = 10
 # Consequence: a panic on this board prints to a serial port nothing is
 # listening to, and the screen simply stops. S1..S6 / boot-progress is the
 # substitute, and it works without any patching.
-panic_screen = false
+panic_screen = true
 # Copied verbatim from the image that reached the Home Screen with the GPU compositing
 # (`EFI/UniXNU/unixnu.toml` inside Mu-erhai-local-ufs-smp8-a830-ngp-dmac-sysmem-bgrx.img), in
 # the same order. Every switch below has a line or a picture behind it in docs/STATUS.md; the
